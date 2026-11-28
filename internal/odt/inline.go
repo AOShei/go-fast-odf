@@ -2,9 +2,9 @@ package odt
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/hidden"
 	"github.com/AOShei/go-fast-core/xmlscan"
@@ -14,9 +14,7 @@ import (
 )
 
 var (
-	decodeRune     = utf8.DecodeRune
-	decodeLastRune = utf8.DecodeLastRune
-	settle         = hidden.Settle
+	settle = hidden.Settle
 )
 
 // maxSpaces bounds what one text:s may ask for.
@@ -71,35 +69,37 @@ func (r *reader) room(p *para, n int) bool {
 	if p.cut {
 		return false
 	}
-	if r.budget != nil && int64(r.held+len(p.buf)+n) > r.budget.Left() {
+	if r.budget != nil && int64(r.held+p.t.Len()+n) > r.budget.Left() {
 		p.cut = true
 		return false
 	}
 	return true
 }
 
-// mark records a span over p.buf[start:] for the run, if it says
-// anything.
-func (r *reader) mark(p *para, ru *run, start int) {
-	end := len(p.buf)
-	if end <= start {
-		return
-	}
-	sp := gofastcore.Span{Start: start, End: end, Display: reasons(ru)}
+// spanOf returns the span a run's text has, and whether it says
+// anything: its display reasons, and with Options.Spans its style and
+// link.
+func (r *reader) spanOf(ru *run) (gofastcore.Span, bool) {
+	sp := gofastcore.Span{Display: reasons(ru)}
 	if r.opts.Spans {
 		sp.Style, sp.Href = ru.inline, ru.href
 	}
-	if sp.Display == 0 && sp.Style == 0 && sp.Href == "" {
-		return
+	return sp, sp.Display != 0 || sp.Style != 0 || sp.Href != ""
+}
+
+// add appends a run's text to the paragraph in mode m, with the run's
+// span: core's blocktext keeps the span's offsets, joins it to the one
+// before when it says the same, and cleans the text.
+func (r *reader) add(p *para, ru *run, b []byte, m blocktext.Mode) {
+	removed := p.t.Removed
+	if sp, ok := r.spanOf(ru); ok {
+		h := p.t.Open(sp)
+		p.t.Append(b, m)
+		p.t.Close(h)
+	} else {
+		p.t.Append(b, m)
 	}
-	if n := len(p.spans); n > 0 {
-		last := &p.spans[n-1]
-		if last.End == start && last.Display == sp.Display && last.Style == sp.Style && last.Href == sp.Href {
-			last.End = end
-			return
-		}
-	}
-	p.spans = append(p.spans, sp)
+	r.removed += p.t.Removed - removed
 }
 
 // text appends character data, white space collapsed as OpenDocument
@@ -109,41 +109,25 @@ func (r *reader) text(p *para, ru *run, b []byte) {
 	if !r.room(p, len(b)) {
 		return
 	}
-	start := len(p.buf)
-	i := 0
-	for i < len(b) {
-		c := b[i]
-		if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
-			if !p.space {
-				p.buf = append(p.buf, ' ')
-				p.space = true
-			}
-			i++
-			continue
-		}
-		j := i
-		for j < len(b) && b[j] != ' ' && b[j] != '\t' && b[j] != '\n' && b[j] != '\r' {
-			j++
-		}
-		var removed int
-		p.buf, removed = clean.Append(p.buf, b[i:j], clean.Ligatures)
-		r.removed += removed
-		p.space = false
-		i = j
-	}
-	r.mark(p, ru, start)
+	r.add(p, ru, b, blocktext.Collapse)
 }
 
-// literal appends text that is not collapsed: a tab, a line break, the
-// spaces of text:s.
-func (r *reader) literal(p *para, ru *run, s string, space bool) {
+// literal appends text that is not collapsed: a tab, the spaces of
+// text:s, a ruby's guide.
+func (r *reader) literal(p *para, ru *run, s string) {
 	if !r.room(p, len(s)) {
 		return
 	}
-	start := len(p.buf)
-	p.buf = append(p.buf, s...)
-	p.space = space
-	r.mark(p, ru, start)
+	r.add(p, ru, []byte(s), blocktext.Keep)
+}
+
+// lineBreak appends a line break (text:line-break): white space before
+// it is dropped.
+func (r *reader) lineBreak(p *para) {
+	if !r.room(p, 1) {
+		return
+	}
+	p.t.LineBreak()
 }
 
 // inline reads the content of the current element as text of p, until
@@ -226,13 +210,13 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 			n = min(v, maxSpaces)
 			r.lost(capSpaces, int64(v-n))
 		}
-		r.literal(p, &ru, spaceRun[:n], false)
+		r.literal(p, &ru, spaceRun[:n])
 		s.Skip()
 	case "tab":
-		r.literal(p, &ru, "\t", true)
+		r.literal(p, &ru, "\t")
 		s.Skip()
 	case "line-break":
-		r.literal(p, &ru, "\n", true)
+		r.lineBreak(p)
 		s.Skip()
 	case "number":
 		// The label of a numbered heading or list item as the producer
@@ -256,9 +240,9 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		if recordedHidden(r.attr(ns.Text, "is-hidden")) {
 			inner.hidden |= gofastcore.DisplayHidden
 		}
-		start := len(p.buf)
+		start := p.t.Len()
 		r.inline(p, inner, s.Depth())
-		if len(p.buf) == start {
+		if p.t.Len() == start {
 			// No content written: the text is in the attribute.
 			if v := r.attrValue("string-value"); v != "" {
 				r.text(p, &inner, []byte(v))
@@ -289,8 +273,8 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 	case "p", "h":
 		// A paragraph inside a paragraph is not allowed; its text is kept
 		// as part of this one, on a line of its own.
-		if len(p.buf) > 0 {
-			r.literal(p, &ru, "\n", true)
+		if !p.t.Empty() {
+			r.lineBreak(p)
 		}
 		r.inline(p, ru, s.Depth())
 	default:
@@ -391,7 +375,7 @@ func (r *reader) ruby(p *para, ru run) {
 		case s.Space() == ns.Text && string(s.Local()) == "ruby-text":
 			v, _ := clean.String(s.AppendText(nil), clean.Prose)
 			if v != "" {
-				r.literal(p, &ru, "("+v+")", false)
+				r.literal(p, &ru, "("+v+")")
 			}
 		default:
 			r.inline(p, ru, s.Depth())

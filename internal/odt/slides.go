@@ -474,13 +474,8 @@ func markerInText(b *gofastcore.Block) {
 	if b.Marker == "" {
 		return
 	}
-	shift := len(b.Marker) + 1
-	b.Text = b.Marker + " " + b.Text
-	for i := range b.Spans {
-		b.Spans[i].Start += shift
-		b.Spans[i].End += shift
-	}
-	b.Marker, b.Ordered = "", false
+	b.MarkerInText()
+	b.Ordered = false
 }
 
 // position reads where the current shape stands: svg:x and svg:y, or

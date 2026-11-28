@@ -63,13 +63,7 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 			if b.Marker != "" {
 				prefix := b.Marker + " "
 				line = prefix + line
-				shifted := make([]gofastcore.Span, len(lineSpans))
-				for k, sp := range lineSpans {
-					sp.Start += len(prefix)
-					sp.End += len(prefix)
-					shifted[k] = sp
-				}
-				lineSpans = shifted
+				lineSpans = gofastcore.AppendSpansShifted(nil, lineSpans, len(prefix))
 			}
 		}
 		if line == "" {
