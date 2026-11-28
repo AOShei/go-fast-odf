@@ -372,14 +372,7 @@ func (r *reader) masterPages(part *gofastcore.Part) (headers, footers []gofastco
 			r.blocks(ctxt{hidden: hidden}, &tmp)
 			for _, b := range tmp {
 				if b.Table == nil && b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote && b.Kind != gofastcore.KindThematicBreak {
-					if b.Marker != "" {
-						b.Text = b.Marker + " " + b.Text
-						for i := range b.Spans {
-							b.Spans[i].Start += len(b.Marker) + 1
-							b.Spans[i].End += len(b.Marker) + 1
-						}
-						b.Marker = ""
-					}
+					b.MarkerInText()
 					b.Kind, b.Level, b.Ordered = kind, 0, false
 				}
 				key := b.Kind.String() + "\x00" + b.Text + "\x00" + b.Display.String()

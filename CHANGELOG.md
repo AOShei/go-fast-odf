@@ -3,6 +3,31 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.4.0
+
+Pins go-fast-core v0.1.23 (after v0.1.13).
+
+- **The text of a paragraph is built by core's `blocktext`,** in place of
+  this library's own buffer: white space collapsed as OpenDocument asks
+  (`text:s` and `text:tab` kept as written), the spans of runs kept and
+  joined by the builder, the text cleaned and display reasons placed.
+  `whole`, the label put into the text of furniture, and the shift of
+  spans when notes and cells are flattened use core's `SetDisplayWhole`,
+  `MarkerInText` and `AppendSpansShifted`.
+- **What changes in the output,** the builder's rules, the same in every
+  library that uses it. Over the corpus with spans on, against v0.3.2, 3
+  of 10,313 dev files change (and 2 of 3,414 held-out files):
+  - **A line break (`text:line-break`) drops the white space before it,**
+    as a line break does in every library on the builder: a title
+    "Medical Providers \nPrimary Roles" is "Medical Providers\nPrimary
+    Roles".
+  - **A span covers no white space at its ends,** and a span over white
+    space only is dropped: a bold "name " is "name".
+  - **Runs that say the same, a space apart, are one span:** two bold
+    words with a plain space between are one bold span.
+- **Speed,** in instructions against v0.3.2, one thread, over the 192
+  OpenDocument dev files: -0.3 %; cycles the same.
+
 ## v0.3.2
 
 - **Hidden pictures are reported hidden.** A picture is hidden by

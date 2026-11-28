@@ -21,9 +21,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
@@ -570,10 +570,8 @@ type run struct {
 }
 
 type para struct {
-	buf       []byte
-	spans     []gofastcore.Span
+	t         blocktext.Builder // the paragraph's text and spans
 	after     []gofastcore.Block
-	space     bool // the last thing written was white space, or nothing
 	marker    string
 	hasMarker bool
 	markerCut bool               // the producer's label was cut at the length of a label
@@ -623,23 +621,22 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 	// a buffer of its own while the outer one is held: both count.
 	outer, held := r.cur, r.held
 	if outer != nil {
-		r.held += len(outer.buf)
+		r.held += outer.t.Len()
 	}
 	r.cur = p
 	r.inline(p, run{eff: ps}, s.Depth())
 	r.cur, r.held = outer, held
 
-	from, to := trimBounds(p.buf)
+	written := p.t.Len()
+	text, spans, display := p.t.Finish()
 	// White space trimmed off was written all the same (text:s can ask
 	// for much of it in few bytes), so it is charged too.
-	if waste := len(p.buf) - max(to-from, 0); waste > 0 && !r.stopped && !r.budget.Take(waste) {
+	if waste := written - len(text); waste > 0 && !r.stopped && !r.budget.Take(waste) {
 		r.stop(textCut)
 	}
 	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Loc: gofastcore.Location{Anchor: anchor}}
-	if from < to {
-		b.Text = string(p.buf[from:to])
-		spans, all := settle(p.spans, from, to, p.buf)
-		b.Spans, b.Display = spans, all
+	if text != "" {
+		b.Text, b.Spans, b.Display = text, spans, display
 	}
 	whole(&b, c.hidden|p.hidden)
 
@@ -713,7 +710,7 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 func (r *reader) newPara() *para {
 	n := len(r.freeParas)
 	if n == 0 {
-		return &para{space: true}
+		return &para{t: blocktext.Builder{Flags: clean.Ligatures}}
 	}
 	p := r.freeParas[n-1]
 	r.freeParas = r.freeParas[:n-1]
@@ -724,7 +721,9 @@ func (r *reader) newPara() *para {
 // and puts it on the free list.
 func (r *reader) freePara(p *para) {
 	clear(p.after)
-	*p = para{buf: p.buf[:0], spans: p.spans[:0], after: p.after[:0], drawn: p.drawn[:0], space: true}
+	p.t.Reset()
+	p.t.Flags = clean.Ligatures
+	*p = para{t: p.t, after: p.after[:0], drawn: p.drawn[:0]}
 	r.freeParas = append(r.freeParas, p)
 }
 
@@ -740,53 +739,11 @@ func (r *reader) thematicBreak(ps style.Resolved, empty bool, dst *[]gofastcore.
 }
 
 // whole adds reasons that apply to all of a block, taking them off its
-// spans, where they would say they apply only there.
+// spans, where they would say they apply only there (core's
+// SetDisplayWhole). A block with no text, table or picture takes none.
 func whole(b *gofastcore.Block, h gofastcore.Display) {
-	if h == 0 || b.Text == "" && b.Table == nil && b.Image == nil {
+	if b.Text == "" && b.Table == nil && b.Image == nil {
 		return
 	}
-	b.Display |= h
-	kept := b.Spans[:0]
-	for _, sp := range b.Spans {
-		sp.Display &^= h
-		if sp.Display != 0 || sp.Style != 0 || sp.Href != "" {
-			kept = append(kept, sp)
-		}
-	}
-	if len(kept) == 0 {
-		kept = nil
-	}
-	b.Spans = kept
-	if b.Table != nil {
-		regions := b.Table.Display[:0]
-		for _, reg := range b.Table.Display {
-			reg.Display &^= h
-			if reg.Display != 0 {
-				regions = append(regions, reg)
-			}
-		}
-		if len(regions) == 0 {
-			regions = nil
-		}
-		b.Table.Display = regions
-	}
-}
-
-func trimBounds(b []byte) (int, int) {
-	from, to := 0, len(b)
-	for from < to {
-		r, n := decodeRune(b[from:])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		from += n
-	}
-	for to > from {
-		r, n := decodeLastRune(b[from:to])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		to -= n
-	}
-	return from, to
+	b.SetDisplayWhole(h)
 }

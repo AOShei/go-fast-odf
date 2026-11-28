@@ -133,7 +133,8 @@ func TestInheritedHiding(t *testing.T) {
 		`<text:p text:style-name="Loop1">cycle</text:p>`,
 		member{name: "styles.xml", data: stylesXML(common, "", "")})
 	b := body(t, extract(t, data, nil))
-	if got, h := hiddenOf(b[0]); got != "hidden " || h != gofastcore.DisplayHidden || b[0].Display != gofastcore.DisplayHidden {
+	// The span covers no white space at its end (core's blocktext).
+	if got, h := hiddenOf(b[0]); got != "hidden" || h != gofastcore.DisplayHidden || b[0].Display != gofastcore.DisplayHidden {
 		t.Errorf("got %q %v", got, h)
 	}
 	if b[1].Display != 0 {
