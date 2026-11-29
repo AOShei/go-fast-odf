@@ -119,7 +119,7 @@ func TestHiddenInNotesAndCells(t *testing.T) {
 	data = textDoc(t, hidingStyles, `<text:p>Claim<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>`+
 		`<text:p text:style-name="HidePara">all unseen</text:p><text:p>seen</text:p></text:note-body></text:note></text:p>`)
 	b = body(t, extract(t, data, nil))
-	if got, _ := hiddenOf(b[1]); len(b) != 2 || got != "all unseen\n" {
+	if got, _ := hiddenOf(b[1]); len(b) != 2 || got != "all unseen\n" || len(b[1].Spans) != 1 {
 		t.Errorf("hidden first paragraph %q: %s", got, summary(b))
 	}
 }

@@ -3,6 +3,23 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.4.2
+
+Pins go-fast-core v0.1.27 (after v0.1.26): the same builder, faster; no
+output changes with it.
+
+- **The line break a hidden first paragraph of a note takes is part of
+  its span,** where v0.4.1 gave it a span of its own beside it: the same
+  text without hidden content, one span fewer.
+- **The README** states the rule for hidden spans (`Visible
+  <hidden>secret</hidden> end.` has "secret " hidden, and a paragraph
+  hidden whole in a note goes with its line break), says that XML,
+  cleaning and display reasons are go-fast-core's `xmlscan`, `clean` and
+  `hidden` (it still said copies of go-fast-ooxml's), and gives the
+  release in its status line.
+- Over the corpus with spans on, against v0.4.1: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes.
+
 ## v0.4.1
 
 Pins go-fast-core v0.1.26 (after v0.1.23).

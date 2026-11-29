@@ -10,7 +10,7 @@ if err != nil { ... }
 fmt.Println(doc.Markdown())
 ```
 
-**Status: v0.3.0 (2026-11-26).** Text documents (`.odt`, with the template `.ott`, master documents `.odm` and `.otm`, and web pages `.oth`), spreadsheets (`.ods`, `.ots`), presentations (`.odp`, `.otp`), drawings (`.odg`, `.otg`), and the flat XML variants (`.fodt`, `.fods`, `.fodp`, `.fodg`) are read. Password-protected packages are decrypted (AES-CBC with PBKDF2; ODF 1.4's AES-GCM with Argon2id; Blowfish CFB of ODF 1.0 and 1.1). Charts, formulas, images and databases as documents in their own right, and the OpenOffice.org 1 formats, give `ErrUnsupported`.
+**Status: v0.4.2 (2026-11-29), on go-fast-core v0.1.27.** Text documents (`.odt`, with the template `.ott`, master documents `.odm` and `.otm`, and web pages `.oth`), spreadsheets (`.ods`, `.ots`), presentations (`.odp`, `.otp`), drawings (`.odg`, `.otg`), and the flat XML variants (`.fodt`, `.fods`, `.fodp`, `.fodg`) are read. Password-protected packages are decrypted (AES-CBC with PBKDF2; ODF 1.4's AES-GCM with Argon2id; Blowfish CFB of ODF 1.0 and 1.1). Charts, formulas, images and databases as documents in their own right, and the OpenOffice.org 1 formats, give `ErrUnsupported`.
 
 **Speed and memory.** Against the Python and Rust tools in use, on files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. Each file read from disk as a pipeline does (wall time, peak memory):
 
@@ -150,6 +150,8 @@ Everything is extracted. `Display` (go-fast-core schema 0.2) on a block, span, t
 
 Not reported: a condition that would have to be evaluated (`text:display="condition"` without `text:is-hidden`; conditions are never evaluated), and `draw:display="printer"`.
 
+**Where a passage is hidden,** its span covers the white space the document loses with it, so that taking the span out of the text gives the text shown: in "Visible <hidden>secret</hidden> end." the span is "secret ", as the two spaces around it are one once it is not shown (go-fast-core v0.1.26). In a note, comment or cell, whose paragraphs are joined one a line, a paragraph hidden whole goes with the line break that sets it apart.
+
 Colour, size, position and overlap are not judged: text colour is not compared with any background, font sizes and text scale are not read for display, and shapes over text are not looked at. Characters are kept as written, zero-width and bidirectional controls and tag characters included. Data OpenDocument files keep and never show (metadata, user field declarations, named ranges and expressions, database ranges, conditional-text conditions and their other value, formula strings, comments, tracked deletions, form values) is extracted as data with no reason; the `stored` part, and blocks marked `stored` elsewhere (conditional-text field codes), are left out by renderers unless `RenderOptions.Stored`, or `RenderOptions.StoredKinds` names their kind.
 
 ## Warnings
@@ -217,4 +219,4 @@ Charts (`.odc`), formulas (`.odf`), images (`.odi`) and databases (`.odb`) as do
 
 ## Provenance
 
-The XML scanner, text cleaning and display-span settling are copied from go-fast-ooxml (same author and licence); see `NOTICE`. Zip recovery is go-fast-core's `ziprecover`.
+XML is read with go-fast-core's `xmlscan`, strings are cleaned with its `clean`, and display reasons are placed with its `hidden`; this library's copies of them, from go-fast-ooxml (same author and licence), were merged into go-fast-core (see `NOTICE`). Paragraph text is built by go-fast-core's `blocktext`. Zip recovery is go-fast-core's `ziprecover`.
