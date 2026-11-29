@@ -138,7 +138,8 @@ func TestOpacityWithAutomaticColour(t *testing.T) {
 	data := textDoc(t, "", `<text:p>Plain <text:span text:style-name="Red">red</text:span> and <text:span text:style-name="Clear">clear</text:span></text:p>`,
 		member{name: "styles.xml", data: stylesXML(common, "", "")})
 	b := body(t, extract(t, data, nil))
-	if got, h := hiddenOf(b[0]); got != "clear" || h != gofastcore.DisplayNoInk {
+	// With the space before it, which the paragraph's end would take.
+	if got, h := hiddenOf(b[0]); got != " clear" || h != gofastcore.DisplayNoInk {
 		t.Errorf("got %q %v", got, h)
 	}
 }
