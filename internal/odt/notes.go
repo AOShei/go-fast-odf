@@ -42,6 +42,12 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 	}
 	var buf []byte
 	var collected []gofastcore.Span
+	// A line whose reasons cover it whole is not in the text the file
+	// shows, and nor is the line break that sets it apart: its span
+	// covers the line break before it, or for the first line the one
+	// after it (first holds its reasons until then), so that taking the
+	// spans out gives the text shown (core's rule).
+	var first gofastcore.Display
 	for i := range blocks {
 		b := &blocks[i]
 		var line string
@@ -69,14 +75,24 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 		if line == "" {
 			continue
 		}
-		if len(buf) > 0 {
+		sep := len(buf) > 0
+		if sep {
 			buf = append(buf, '\n')
+			if first != 0 && lineWhole == 0 {
+				collected = append(collected, gofastcore.Span{Start: len(buf) - 1, End: len(buf), Display: first})
+			}
+			first = 0
+		} else {
+			first = lineWhole
 		}
 		off := len(buf)
 		buf = append(buf, line...)
 		// The line's own spans do not overlap; reasons that cover the
 		// whole line go on them and on the gaps between them.
 		at := off
+		if sep && lineWhole != 0 {
+			at = off - 1
+		}
 		gap := func(end int) {
 			if lineWhole != 0 && end > at {
 				collected = append(collected, gofastcore.Span{Start: at, End: end, Display: lineWhole})

@@ -55,11 +55,14 @@ func TestHiddenText(t *testing.T) {
 			`<table:table><table:table-row><table:table-cell table:style-name="DarkCell"><text:p><text:span text:style-name="Black">black on black</text:span></text:p></table:table-cell></table:table-row></table:table>`)
 	doc := extract(t, data, nil)
 	b := body(t, doc)
+	// A hidden passage's span covers the space after it, which collapses
+	// with the one before it once the passage is not shown: taking the
+	// span out gives the text shown (core's rule).
 	want := []struct {
 		text   string
 		hidden gofastcore.Display
 	}{
-		{"secret", gofastcore.DisplayHidden},
+		{"secret ", gofastcore.DisplayHidden},
 		{"All hidden", gofastcore.DisplayHidden},
 		{"Gone", gofastcore.DisplayHidden},
 		{"In hidden section", gofastcore.DisplayHidden},
@@ -71,7 +74,7 @@ func TestHiddenText(t *testing.T) {
 		{"", 0},
 		{"", 0}, // 1pt, 10% and a 10% text scale
 		{"", 0}, // zero-width characters
-		{"cond", gofastcore.DisplayHidden},
+		{"cond ", gofastcore.DisplayHidden},
 	}
 	if len(b) < len(want)+2 {
 		t.Fatalf("%d blocks:\n%s", len(b), summary(b))
@@ -103,8 +106,21 @@ func TestHiddenInNotesAndCells(t *testing.T) {
 	if len(b) != 2 || b[1].Kind != gofastcore.KindFootnote {
 		t.Fatalf("%s", summary(b))
 	}
-	if got, h := hiddenOf(b[1]); got != "unseenall unseen" || h != gofastcore.DisplayHidden {
+	// " unseen" with the space the line break would take without it; the
+	// hidden paragraph with the line break before it, which the note does
+	// not have when it is not shown.
+	if got, h := hiddenOf(b[1]); got != " unseen\nall unseen" || h != gofastcore.DisplayHidden {
 		t.Errorf("footnote hidden %q %v: %+v", got, h, b[1])
+	}
+	if got := b[1].DisplayedText(gofastcore.DisplayHidden); got != "Seen\nseen again" {
+		t.Errorf("footnote shown %q", got)
+	}
+	// A hidden first paragraph goes with the line break after it.
+	data = textDoc(t, hidingStyles, `<text:p>Claim<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>`+
+		`<text:p text:style-name="HidePara">all unseen</text:p><text:p>seen</text:p></text:note-body></text:note></text:p>`)
+	b = body(t, extract(t, data, nil))
+	if got, _ := hiddenOf(b[1]); len(b) != 2 || got != "all unseen\n" {
+		t.Errorf("hidden first paragraph %q: %s", got, summary(b))
 	}
 }
 
@@ -133,8 +149,9 @@ func TestInheritedHiding(t *testing.T) {
 		`<text:p text:style-name="Loop1">cycle</text:p>`,
 		member{name: "styles.xml", data: stylesXML(common, "", "")})
 	b := body(t, extract(t, data, nil))
-	// The span covers no white space at its end (core's blocktext).
-	if got, h := hiddenOf(b[0]); got != "hidden" || h != gofastcore.DisplayHidden || b[0].Display != gofastcore.DisplayHidden {
+	// The span covers the space after it: without "hidden", the paragraph
+	// starts at "shown".
+	if got, h := hiddenOf(b[0]); got != "hidden " || h != gofastcore.DisplayHidden || b[0].Display != gofastcore.DisplayHidden {
 		t.Errorf("got %q %v", got, h)
 	}
 	if b[1].Display != 0 {

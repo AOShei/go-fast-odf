@@ -3,6 +3,32 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.4.1
+
+Pins go-fast-core v0.1.26 (after v0.1.23).
+
+- **A hidden passage's span gives the text the file shows** (core
+  v0.1.26). The span covers the white space the document loses with the
+  passage: in "Visible <hidden>secret</hidden> end." it is "secret ", as
+  the two spaces around it are one once it is not shown; a passage at the
+  end of a paragraph covers the space before it. Taking the spans out of
+  the text gives the text shown, where core's `DisplayedText` used to
+  keep one space where two were left.
+- **A hidden paragraph in a note, comment or table cell goes with its
+  line break.** The paragraphs of a note are joined one a line; a
+  paragraph hidden whole now has the line break before it in its span
+  (the one after it, when it is the first), so a footnote "Seen", hidden
+  "all unseen", "seen again" shows "Seen\nseen again", not with an empty
+  line between.
+- **Styles and links cover no white space at their ends, no-break spaces
+  included** (core v0.1.26).
+- **Core v0.1.24 and v0.1.25** (`Cut`, `AppendClean`, `Pos`, a span
+  opened before a tab kept as written, `hidden.Settle` taking spans in
+  any order) change nothing here.
+- Over the corpus with spans on, against v0.4.0: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes. Speed over the 192 dev files,
+  CPU of the command: the same (0.53 to 0.55 s against 0.55 s).
+
 ## v0.4.0
 
 Pins go-fast-core v0.1.23 (after v0.1.13).
