@@ -119,8 +119,35 @@ func TestHiddenInNotesAndCells(t *testing.T) {
 	data = textDoc(t, hidingStyles, `<text:p>Claim<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>`+
 		`<text:p text:style-name="HidePara">all unseen</text:p><text:p>seen</text:p></text:note-body></text:note></text:p>`)
 	b = body(t, extract(t, data, nil))
-	if got, _ := hiddenOf(b[1]); len(b) != 2 || got != "all unseen\n" {
+	if got, _ := hiddenOf(b[1]); len(b) != 2 || got != "all unseen\n" || len(b[1].Spans) != 1 {
 		t.Errorf("hidden first paragraph %q: %s", got, summary(b))
+	}
+	// A table in a note is lines of tab-separated cells: a collapsed row
+	// is taken out with its line break, and the rest of the table stays.
+	data = textDoc(t, hidingStyles, `<text:p>Claim<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>`+
+		`<table:table><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell><text:p>b</text:p></table:table-cell></table:table-row>`+
+		`<table:table-row table:visibility="collapse"><table:table-cell><text:p>gone</text:p></table:table-cell><table:table-cell><text:p>too</text:p></table:table-cell></table:table-row>`+
+		`<table:table-row><table:table-cell><text:p>c</text:p></table:table-cell><table:table-cell><text:p>d</text:p></table:table-cell></table:table-row></table:table>`+
+		`</text:note-body></text:note></text:p>`)
+	b = body(t, extract(t, data, nil))
+	if len(b) != 2 || b[1].Text != "a\tb\ngone\ttoo\nc\td" || b[1].DisplayWhole() != 0 {
+		t.Fatalf("table in a note: %s", summary(b))
+	}
+	if got := b[1].DisplayedText(gofastcore.DisplayHidden); got != "a\tb\nc\td" {
+		t.Errorf("table in a note shows %q", got)
+	}
+	// A collapsed column is taken out with its tab.
+	data = textDoc(t, hidingStyles, `<text:p>Claim<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>`+
+		`<table:table><table:table-column/><table:table-column table:visibility="collapse"/><table:table-column/>`+
+		`<table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell><text:p>x</text:p></table:table-cell><table:table-cell><text:p>b</text:p></table:table-cell></table:table-row>`+
+		`<table:table-row><table:table-cell><text:p>c</text:p></table:table-cell><table:table-cell><text:p>y</text:p></table:table-cell><table:table-cell><text:p>d</text:p></table:table-cell></table:table-row></table:table>`+
+		`</text:note-body></text:note></text:p>`)
+	b = body(t, extract(t, data, nil))
+	if len(b) != 2 || b[1].Text != "a\tx\tb\nc\ty\td" {
+		t.Fatalf("column in a note: %s", summary(b))
+	}
+	if got := b[1].DisplayedText(gofastcore.DisplayHidden); got != "a\tb\nc\td" {
+		t.Errorf("column in a note shows %q", got)
 	}
 }
 
@@ -156,5 +183,15 @@ func TestInheritedHiding(t *testing.T) {
 	}
 	if b[1].Display != 0 {
 		t.Errorf("cycle: %v", b[1].Display)
+	}
+}
+
+// A line break in hidden text keeps the space shown before it, and the
+// line feed is hidden (go-fast-core v0.1.28).
+func TestHiddenLineBreak(t *testing.T) {
+	data := textDoc(t, hidingStyles, `<text:p>four <text:span text:style-name="Hide"><text:line-break/></text:span>five.</text:p>`)
+	b := body(t, extract(t, data, nil))
+	if len(b) != 1 || b[0].Text != "four \nfive." || b[0].DisplayedText(gofastcore.DisplayHidden) != "four five." {
+		t.Errorf("%s", summary(b))
 	}
 }

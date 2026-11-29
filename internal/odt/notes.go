@@ -1,10 +1,11 @@
 package odt
 
 import (
-	"slices"
-	"strings"
+	"bytes"
+	"unicode"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
@@ -40,99 +41,99 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 			return b.Text, nil, 0, nil
 		}
 	}
-	var buf []byte
-	var collected []gofastcore.Span
-	// A line whose reasons cover it whole is not in the text the file
-	// shows, and nor is the line break that sets it apart: its span
-	// covers the line break before it, or for the first line the one
-	// after it (first holds its reasons until then), so that taking the
-	// spans out gives the text shown (core's rule).
-	var first gofastcore.Display
+	// The blocks are lines of one text, joined by core's Lines: a line
+	// hidden whole goes with the line break that sets it apart, so that
+	// taking the spans out gives the text shown.
+	var lines blocktext.Lines
 	for i := range blocks {
 		b := &blocks[i]
-		var line string
-		var lineSpans []gofastcore.Span
-		var lineWhole gofastcore.Display
 		switch {
 		case b.Table != nil:
-			line = tableText(b.Table)
-			lineWhole = b.Display
+			text, spans := tableLine(b.Table)
+			lines.Add("", text, spans, b.DisplayWhole())
 		case b.Image != nil, b.Kind == gofastcore.KindNote, b.Kind == gofastcore.KindFootnote,
 			b.Kind == gofastcore.KindThematicBreak && keepBreaks:
 			rest = append(rest, *b)
-			continue
 		default:
 			r.budget.Return(cost(b))
-			line = b.Text
-			lineSpans = b.Spans
-			lineWhole = b.DisplayWhole()
-			if b.Marker != "" {
-				prefix := b.Marker + " "
-				line = prefix + line
-				lineSpans = gofastcore.AppendSpansShifted(nil, lineSpans, len(prefix))
-			}
+			lines.Add(b.Marker, b.Text, b.Spans, b.DisplayWhole())
 		}
-		if line == "" {
-			continue
-		}
-		sep := len(buf) > 0
-		if sep {
-			buf = append(buf, '\n')
-			if first != 0 && lineWhole == 0 {
-				collected = append(collected, gofastcore.Span{Start: len(buf) - 1, End: len(buf), Display: first})
-			}
-			first = 0
-		} else {
-			first = lineWhole
-		}
-		off := len(buf)
-		buf = append(buf, line...)
-		// The line's own spans do not overlap; reasons that cover the
-		// whole line go on them and on the gaps between them.
-		at := off
-		if sep && lineWhole != 0 {
-			at = off - 1
-		}
-		gap := func(end int) {
-			if lineWhole != 0 && end > at {
-				collected = append(collected, gofastcore.Span{Start: at, End: end, Display: lineWhole})
-			}
-		}
-		sortSpans(lineSpans)
-		for _, sp := range lineSpans {
-			sp.Start += off
-			sp.End += off
-			if sp.Start < at || sp.End <= sp.Start {
-				continue
-			}
-			gap(sp.Start)
-			sp.Display |= lineWhole
-			collected = append(collected, sp)
-			at = sp.End
-		}
-		gap(len(buf))
 	}
-	if len(buf) == 0 {
-		return "", nil, 0, rest
-	}
-	spans, all = settle(collected, 0, len(buf), buf)
-	return string(buf), spans, all, rest
+	text, spans, all = lines.Finish()
+	return text, spans, all, rest
 }
 
-func sortSpans(a []gofastcore.Span) {
-	slices.SortStableFunc(a, func(x, y gofastcore.Span) int { return x.Start - y.Start })
-}
-
-// tableText writes a table as lines of tab-separated cells.
-func tableText(t *gofastcore.Table) string {
-	var sb strings.Builder
+// tableLine writes a table as lines of tab-separated cells, trimmed, with
+// spans for its display regions, so that taking them out gives the table
+// shown: a region of whole rows covers each row with the line break that
+// sets it apart (the one before it, or after it for the first), one of
+// whole columns each cell with its tab (before it, or after it for the
+// first column), and any other region its cells' text, as hidden cells
+// still stand in the table.
+func tableLine(t *gofastcore.Table) (string, []gofastcore.Span) {
+	var buf []byte
+	at := make([][][2]int, len(t.Rows)) // each cell's text in buf
+	cols := 0
 	for i, row := range t.Rows {
 		if i > 0 {
-			sb.WriteByte('\n')
+			buf = append(buf, '\n')
 		}
-		sb.WriteString(strings.Join(row, "\t"))
+		cols = max(cols, len(row))
+		at[i] = make([][2]int, len(row))
+		for j, cell := range row {
+			if j > 0 {
+				buf = append(buf, '\t')
+			}
+			at[i][j][0] = len(buf)
+			buf = append(buf, cell...)
+			at[i][j][1] = len(buf)
+		}
 	}
-	return strings.TrimSpace(sb.String())
+	from := len(buf) - len(bytes.TrimLeftFunc(buf, unicode.IsSpace))
+	to := len(bytes.TrimRightFunc(buf, unicode.IsSpace))
+	if from >= to {
+		return "", nil
+	}
+	var spans []gofastcore.Span
+	add := func(start, end int, d gofastcore.Display) {
+		start, end = max(start, from)-from, min(end, to)-from
+		if start < end {
+			spans = append(spans, gofastcore.Span{Start: start, End: end, Display: d})
+		}
+	}
+	for _, d := range t.Display {
+		r1, c1 := min(d.Row+max(d.RowSpan, 1), len(at)), d.Col+max(d.ColSpan, 1)
+		wholeRows := d.Col == 0 && c1 >= cols
+		wholeCols := d.Row == 0 && r1 >= len(at)
+		for i := d.Row; i < r1; i++ {
+			row := at[i]
+			if len(row) == 0 {
+				continue
+			}
+			if wholeRows {
+				start, end := row[0][0], row[len(row)-1][1]
+				if i > 0 {
+					start-- // the line break before the row
+				} else if i+1 < len(at) {
+					end++ // the one after it
+				}
+				add(start, end, d.Display)
+				continue
+			}
+			for j := d.Col; j < c1 && j < len(row); j++ {
+				start, end := row[j][0], row[j][1]
+				switch {
+				case !wholeCols:
+				case j > 0:
+					start-- // the tab before the cell
+				case j+1 < len(row):
+					end++ // the one after it
+				}
+				add(start, end, d.Display)
+			}
+		}
+	}
+	return string(buf[from:to]), spans
 }
 
 // note reads text:note: a footnote after the paragraph, an endnote at the
