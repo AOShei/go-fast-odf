@@ -6,15 +6,10 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/hidden"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/num"
 	"github.com/AOShei/go-fast-odf/internal/style"
-)
-
-var (
-	settle = hidden.Settle
 )
 
 // maxSpaces bounds what one text:s may ask for.
@@ -122,9 +117,16 @@ func (r *reader) literal(p *para, ru *run, s string) {
 }
 
 // lineBreak appends a line break (text:line-break): white space before
-// it is dropped.
-func (r *reader) lineBreak(p *para) {
+// it is dropped. A break in hidden text is in a span with the run's
+// reasons, and keeps the white space shown before it (core's rule).
+func (r *reader) lineBreak(p *para, ru *run) {
 	if !r.room(p, 1) {
+		return
+	}
+	if d := reasons(ru); d != 0 {
+		h := p.t.Open(gofastcore.Span{Display: d})
+		p.t.LineBreak()
+		p.t.Close(h)
 		return
 	}
 	p.t.LineBreak()
@@ -216,7 +218,7 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		r.literal(p, &ru, "\t")
 		s.Skip()
 	case "line-break":
-		r.lineBreak(p)
+		r.lineBreak(p, &ru)
 		s.Skip()
 	case "number":
 		// The label of a numbered heading or list item as the producer
@@ -274,7 +276,7 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		// A paragraph inside a paragraph is not allowed; its text is kept
 		// as part of this one, on a line of its own.
 		if !p.t.Empty() {
-			r.lineBreak(p)
+			r.lineBreak(p, &ru)
 		}
 		r.inline(p, ru, s.Depth())
 	default:

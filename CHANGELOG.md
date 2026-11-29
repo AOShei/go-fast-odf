@@ -3,6 +3,35 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.4.2
+
+Pins go-fast-core v0.1.28 (after v0.1.26).
+
+- **The paragraphs of a note, comment or cell are joined by core's
+  `blocktext.Lines`,** in place of this library's own joining. What it
+  did stays (a paragraph hidden whole goes with the line break that sets
+  it apart), and two things change:
+  - **A table there with a collapsed row or column** no longer hides the
+    whole table: each display region is a span of its own, a collapsed
+    row with its line break, a collapsed column with its tab, so that
+    taking them out gives the rest of the table. Before, every reason of
+    the table went on the whole of its text.
+  - **The line break a hidden first paragraph takes** is part of its
+    span, where it was a span beside it.
+- **A line break inside hidden text is hidden, and keeps the white space
+  shown before it.** `text:line-break` was written with no span, as
+  shown, since only text opened a span with its run's reasons; it is now
+  in a span with them, and core v0.1.28 keeps the space before it:
+  "four " and a hidden line break give "four \nfive." with the line feed
+  hidden, which shows "four five.".
+- **The README** states the rule for hidden spans, says that XML,
+  cleaning and display reasons are go-fast-core's `xmlscan`, `clean` and
+  `hidden` (it still said copies of go-fast-ooxml's), and gives the
+  release in its status line.
+- Over the corpus with spans on, against v0.4.1: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes; none has a collapsed row or
+  column in a note or cell, or a hidden line break after a space.
+
 ## v0.4.1
 
 Pins go-fast-core v0.1.26 (after v0.1.23).
