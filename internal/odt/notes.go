@@ -79,7 +79,7 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 		if sep {
 			buf = append(buf, '\n')
 			if first != 0 && lineWhole == 0 {
-				collected = append(collected, gofastcore.Span{Start: len(buf) - 1, End: len(buf), Display: first})
+				collected = appendBreak(collected, len(buf)-1, first)
 			}
 			first = 0
 		} else {
@@ -336,4 +336,15 @@ func (r *reader) deletionOrder() []string {
 		}
 	}
 	return ids
+}
+
+// appendBreak gives the line break at p to the reasons d of the paragraph
+// before it: it extends that paragraph's span when the last one recorded
+// ends at the break and says only d, or else is a span of its own.
+func appendBreak(spans []gofastcore.Span, p int, d gofastcore.Display) []gofastcore.Span {
+	if n := len(spans); n > 0 && spans[n-1].End == p && spans[n-1].Display == d && spans[n-1].Style == 0 && spans[n-1].Href == "" {
+		spans[n-1].End = p + 1
+		return spans
+	}
+	return append(spans, gofastcore.Span{Start: p, End: p + 1, Display: d})
 }
