@@ -3,6 +3,17 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.4.3
+
+Pins go-fast-core v0.1.29 (after v0.1.28).
+
+- **v0.1.28 took time in the square of a run's length** when cleaning
+  removed a character from it (a control character such as the U+0080
+  of `&#128;`): one at the end of a long paragraph could take seconds.
+  v0.1.29 reads such a run in one pass. The output is the same as
+  v0.4.2's for every corpus file (10,313 dev, 3,414 held-out, spans on).
+  Release on this, not on v0.4.2.
+
 ## v0.4.2
 
 Pins go-fast-core v0.1.28 (after v0.1.26).
