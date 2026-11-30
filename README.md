@@ -73,7 +73,7 @@ One part of kind `body`, numbered 1, and, when the document stores values it nev
 | `table:table` | `table`; `Attrs["name"]` the table name; header rows from `table:table-header-rows`; spanned cells top-left with `Merges`; repeated rows and columns written out, trailing empty ones dropped; cell paragraphs joined with `\n`, nested tables as tab-separated lines |
 | `text:section` | its content |
 | `draw:frame` | text boxes as blocks after the paragraph that anchors them; a picture as an `image` block (alt text from `svg:desc`, else `svg:title`; ID the member name; MIME from the manifest; pixel size for PNG, JPEG and GIF); shapes' text as blocks |
-| `text:note` | `footnote` with the citation as `Marker`; footnotes after their paragraph, endnotes at the end of the body |
+| `text:note` | `footnote` with the citation as `Marker`, footnotes and endnotes alike after the block they stand in (a paragraph, a heading, a list item), in the order they stand there, and after the table for one in a table cell (core's rules 8 and 9) |
 | `office:annotation` | `note`, type `comment`, with `author` and `date` |
 | `text:tracked-changes` | the body is the text with every change accepted; each deletion is a `note` of type `deletion` where `text:change` marks it (or at the end if nothing marks it) |
 | `text:drop-down` | its value in the text; the values offered as a `note` of type `choices`, `field` its name |

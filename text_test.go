@@ -235,18 +235,41 @@ footnote[1] See the act.
 paragraph Kept text added.
 note removed words
 paragraph End.
+footnote[*] Endnote.
 note Check this
-note orphan
-footnote[*] Endnote.`)
+note orphan`)
 	if b[3].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteDeletion || b[3].Attrs[gofastcore.AttrAuthor] != "Ann" || b[3].Attrs[gofastcore.AttrDate] != "2026-01-02T03:04:05" {
 		t.Errorf("deletion attrs %v", b[3].Attrs)
 	}
-	if b[5].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteComment || b[5].Attrs[gofastcore.AttrAuthor] != "Rev" {
-		t.Errorf("comment attrs %v", b[5].Attrs)
+	if b[6].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteComment || b[6].Attrs[gofastcore.AttrAuthor] != "Rev" {
+		t.Errorf("comment attrs %v", b[6].Attrs)
 	}
 	if !doc.Parts[0].Has(gofastcore.WarnTextTrackedChanges) {
 		t.Error("no tracked changes warning")
 	}
+}
+
+// Core's rule 9: a footnote or endnote follows the block it stands in, in
+// the order the notes stand there; one in a table cell follows the table.
+func TestNotesFollowTheirBlock(t *testing.T) {
+	note := func(class, label, text string) string {
+		return `<text:note text:note-class="` + class + `"><text:note-citation>` + label + `</text:note-citation><text:note-body><text:p>` + text + `</text:p></text:note-body></text:note>`
+	}
+	data := textDoc(t, "", `<text:h text:outline-level="1">Scope`+note("endnote", "i", "On the title.")+`</text:h>`+
+		`<text:p>One`+note("endnote", "ii", "Second end.")+` two`+note("footnote", "1", "A foot.")+`.</text:p>`+
+		`<table:table table:name="T"><table:table-column table:number-columns-repeated="2"/><table:table-row>`+
+		`<table:table-cell><text:p>a`+note("endnote", "iii", "In a cell.")+`</text:p></table:table-cell>`+
+		`<table:table-cell><text:p>b</text:p></table:table-cell></table:table-row></table:table>`+
+		`<text:p>Last.</text:p>`)
+	check(t, body(t, extract(t, data, nil)), `
+heading1 Scope
+footnote[i] On the title.
+paragraph One two.
+footnote[ii] Second end.
+footnote[1] A foot.
+table |a|b
+footnote[iii] In a cell.
+paragraph Last.`)
 }
 
 func TestFieldsAndStored(t *testing.T) {

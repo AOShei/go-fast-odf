@@ -113,7 +113,6 @@ type reader struct {
 
 	deletions map[string]*deletion
 	usedDel   map[string]bool
-	endnotes  []gofastcore.Block
 	userVars  []gofastcore.Block
 
 	lists    listState
@@ -279,7 +278,6 @@ func (r *reader) textBody(serr error) gofastcore.Part {
 	}
 	part.Blocks = append(part.Blocks, headers...)
 	part.Blocks = append(part.Blocks, body...)
-	part.Blocks = append(part.Blocks, r.endnotes...)
 	part.Blocks = append(part.Blocks, footers...)
 	r.finish(&part, "document body")
 	return part

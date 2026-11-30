@@ -59,11 +59,11 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 	return text, spans, all, rest
 }
 
-// note reads text:note: a footnote after the paragraph, an endnote at the
-// end of the document. The citation is the label.
+// note reads text:note. A footnote and an endnote alike follow the
+// paragraph they stand in (core's rule 9), though an endnote is printed at
+// the end of the document. The citation is the label.
 func (r *reader) note(p *para, ru run) {
 	s := &r.s
-	class := r.attr(ns.Text, "note-class")
 	var marker string
 	var body []gofastcore.Block
 	markerCut := false
@@ -94,9 +94,6 @@ func (r *reader) note(p *para, ru run) {
 		r.lost(capLabel, 1)
 	}
 	dst := &p.after
-	if class == "endnote" {
-		dst = &r.endnotes
-	}
 	if text != "" {
 		b := gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: text, Spans: spans, Display: all}
 		if !r.emit(dst, b) {
