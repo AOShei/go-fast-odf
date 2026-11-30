@@ -149,6 +149,15 @@ func TestHiddenInNotesAndCells(t *testing.T) {
 	if got := b[1].DisplayedText(gofastcore.DisplayHidden); got != "a\tb\nc\td" {
 		t.Errorf("column in a note shows %q", got)
 	}
+	// A cell of two paragraphs is one line of the table: its line break is
+	// a space, as the plain text renderer writes a cell (core's AddTable).
+	data = textDoc(t, hidingStyles, `<text:p>Claim<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>`+
+		`<table:table><table:table-row><table:table-cell><text:p>one</text:p><text:p>two</text:p></table:table-cell><table:table-cell><text:p>b</text:p></table:table-cell></table:table-row></table:table>`+
+		`</text:note-body></text:note></text:p>`)
+	b = body(t, extract(t, data, nil))
+	if len(b) != 2 || b[1].Text != "one two\tb" {
+		t.Errorf("cell of two paragraphs in a note: %s", summary(b))
+	}
 }
 
 // Black text on a black page is not compared with the page: no reason.

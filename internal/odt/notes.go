@@ -1,9 +1,6 @@
 package odt
 
 import (
-	"bytes"
-	"unicode"
-
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
@@ -49,8 +46,7 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 		b := &blocks[i]
 		switch {
 		case b.Table != nil:
-			text, spans := tableLine(b.Table)
-			lines.Add("", text, spans, b.DisplayWhole())
+			lines.AddTable(b.Table, b.DisplayWhole())
 		case b.Image != nil, b.Kind == gofastcore.KindNote, b.Kind == gofastcore.KindFootnote,
 			b.Kind == gofastcore.KindThematicBreak && keepBreaks:
 			rest = append(rest, *b)
@@ -61,79 +57,6 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 	}
 	text, spans, all = lines.Finish()
 	return text, spans, all, rest
-}
-
-// tableLine writes a table as lines of tab-separated cells, trimmed, with
-// spans for its display regions, so that taking them out gives the table
-// shown: a region of whole rows covers each row with the line break that
-// sets it apart (the one before it, or after it for the first), one of
-// whole columns each cell with its tab (before it, or after it for the
-// first column), and any other region its cells' text, as hidden cells
-// still stand in the table.
-func tableLine(t *gofastcore.Table) (string, []gofastcore.Span) {
-	var buf []byte
-	at := make([][][2]int, len(t.Rows)) // each cell's text in buf
-	cols := 0
-	for i, row := range t.Rows {
-		if i > 0 {
-			buf = append(buf, '\n')
-		}
-		cols = max(cols, len(row))
-		at[i] = make([][2]int, len(row))
-		for j, cell := range row {
-			if j > 0 {
-				buf = append(buf, '\t')
-			}
-			at[i][j][0] = len(buf)
-			buf = append(buf, cell...)
-			at[i][j][1] = len(buf)
-		}
-	}
-	from := len(buf) - len(bytes.TrimLeftFunc(buf, unicode.IsSpace))
-	to := len(bytes.TrimRightFunc(buf, unicode.IsSpace))
-	if from >= to {
-		return "", nil
-	}
-	var spans []gofastcore.Span
-	add := func(start, end int, d gofastcore.Display) {
-		start, end = max(start, from)-from, min(end, to)-from
-		if start < end {
-			spans = append(spans, gofastcore.Span{Start: start, End: end, Display: d})
-		}
-	}
-	for _, d := range t.Display {
-		r1, c1 := min(d.Row+max(d.RowSpan, 1), len(at)), d.Col+max(d.ColSpan, 1)
-		wholeRows := d.Col == 0 && c1 >= cols
-		wholeCols := d.Row == 0 && r1 >= len(at)
-		for i := d.Row; i < r1; i++ {
-			row := at[i]
-			if len(row) == 0 {
-				continue
-			}
-			if wholeRows {
-				start, end := row[0][0], row[len(row)-1][1]
-				if i > 0 {
-					start-- // the line break before the row
-				} else if i+1 < len(at) {
-					end++ // the one after it
-				}
-				add(start, end, d.Display)
-				continue
-			}
-			for j := d.Col; j < c1 && j < len(row); j++ {
-				start, end := row[j][0], row[j][1]
-				switch {
-				case !wholeCols:
-				case j > 0:
-					start-- // the tab before the cell
-				case j+1 < len(row):
-					end++ // the one after it
-				}
-				add(start, end, d.Display)
-			}
-		}
-	}
-	return string(buf[from:to]), spans
 }
 
 // note reads text:note: a footnote after the paragraph, an endnote at the
