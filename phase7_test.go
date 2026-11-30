@@ -171,3 +171,37 @@ func TestSheetHeaderRows(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A comment on a slide or a drawing's page is placed at a point of it,
+// on no shape: it follows the page's own content and the speaker's notes
+// (core's rule 9), wherever the file writes it.
+func TestSlideComments(t *testing.T) {
+	comment := func(who, text string) string {
+		return `<officeooo:annotation svg:x="3cm" svg:y="4cm"><dc:creator>` + who + `</dc:creator><dc:date>2026-03-04T05:06:07</dc:date><text:p>` + text + `</text:p></officeooo:annotation>`
+	}
+	frame := func(attrs, text string) string {
+		return `<draw:frame ` + attrs + `><draw:text-box><text:p>` + text + `</text:p></draw:text-box></draw:frame>`
+	}
+	slides := `<office:presentation><draw:page draw:name="One">` + comment("Ann", "Check the figure.") +
+		frame(`presentation:class="title" svg:y="1cm"`, "Results") + comment("Bob", "Second.") +
+		frame(`svg:y="5cm"`, "Up ten percent.") +
+		`<presentation:notes>` + frame(`presentation:class="notes"`, "Say it slowly.") + `</presentation:notes></draw:page></office:presentation>`
+	doc := extract(t, bodyDoc(t, slideMIME, "", slides), nil)
+	b := doc.Parts[0].Blocks
+	check(t, b, `
+heading1 Results
+paragraph Up ten percent.
+note Say it slowly.
+note Check the figure.
+note Second.`)
+	if b[3].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteComment || b[3].Attrs[gofastcore.AttrAuthor] != "Ann" || b[3].Attrs[gofastcore.AttrDate] != "2026-03-04T05:06:07" {
+		t.Errorf("comment attrs %v", b[3].Attrs)
+	}
+	pages := `<office:drawing><draw:page draw:name="P">` + comment("Cy", "On the plan.") + frame(`svg:y="2cm"`, "Plan") + `</draw:page></office:drawing>`
+	check(t, extract(t, bodyDoc(t, drawMIME, "", pages), nil).Parts[0].Blocks, `
+paragraph Plan
+note On the plan.`)
+	if err := doc.Validate(); err != nil {
+		t.Error(err)
+	}
+}

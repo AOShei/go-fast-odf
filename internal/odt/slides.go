@@ -109,6 +109,10 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 	c := ctxt{}
 	var items []item
 	var notes []gofastcore.Block
+	// A comment on a slide or page is placed at a point of it, not on a
+	// shape: it follows the page's own content and its speaker's notes
+	// (core's rule 9), as go-fast-ooxml gives PowerPoint's.
+	var comments []gofastcore.Block
 	lastX, lastY := 0.0, 0.0
 	depth := s.Depth()
 	for {
@@ -157,6 +161,9 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 			}
 		case space == ns.Office && local == "forms":
 			r.readForms()
+		case (space == ns.OfficeOOo || space == ns.Office) && local == "annotation":
+			// LibreOffice writes officeooo:annotation.
+			r.annotation(ctxt{}, &comments)
 		default:
 			s.Skip()
 		}
@@ -196,6 +203,7 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 	}
 	use.notesAt = len(part.Blocks)
 	part.Blocks = append(part.Blocks, notes...)
+	part.Blocks = append(part.Blocks, comments...)
 	if part.Name == "" {
 		part.Name = r.name(name)
 	}
