@@ -3,6 +3,20 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.4.5
+
+Pins go-fast-core v0.1.31 (after v0.1.30).
+
+- **Endnotes follow the block they stand in,** as footnotes do (core's
+  rule 9): a paragraph, a heading or a list item, or the table for one in
+  a table cell. They were all given at the end of the body. Notes in one
+  block follow it in the order they stand there.
+- **Core v0.1.31** keeps the text handed to `Append` off the heap; the
+  output does not change.
+- Over the corpus with spans on, against v0.4.4: one dev file (of
+  10,313) changes, in the order of its blocks only (an endnote now
+  follows its list item); no held-out file (of 3,414) changes.
+
 ## v0.4.4
 
 Pins go-fast-core v0.1.30 (after v0.1.29).
