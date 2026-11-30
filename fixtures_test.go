@@ -29,6 +29,7 @@ const namespaces = ` xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:
 	` xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0"` +
 	` xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0"` +
 	` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"` +
+	` xmlns:officeooo="http://openoffice.org/2009/office"` +
 	` xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"`
 
 // Characters the tests need, made from their code points so that the

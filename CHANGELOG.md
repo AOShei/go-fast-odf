@@ -3,6 +3,15 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+- **Comments on a slide or a drawing's page are read.** They were left
+  out: LibreOffice writes them as `officeooo:annotation`, which the
+  slide reader skipped. Each is a `note` of type `comment` with its
+  author and date, after the page's content and its speaker notes: it is
+  placed at a point of the page, on no shape (core's rule 9). No corpus
+  file has one (10,313 dev and 3,414 held-out files give the same output).
+
 ## v0.4.5
 
 Pins go-fast-core v0.1.31 (after v0.1.30).
