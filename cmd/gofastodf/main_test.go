@@ -78,7 +78,7 @@ func TestCommand(t *testing.T) {
 	}
 }
 
-// The render flags of COMMAND_FLAGS.md: -exclude-display alone, with
+// The shared render flags: -exclude-display alone, with
 // =hidden and =all, and =unknown an error; -stored adds the stored part.
 func TestRenderFlags(t *testing.T) {
 	exclude := func(v string) (gofastcore.Display, error) {
