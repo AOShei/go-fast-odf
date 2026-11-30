@@ -3,7 +3,9 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## v0.4.6
+
+On go-fast-core v0.1.31, as v0.4.5.
 
 - **Comments on a slide or a drawing's page are read.** They were left
   out: LibreOffice writes them as `officeooo:annotation`, which the
