@@ -26,3 +26,6 @@ CLAUDE.md
 *.swp
 *~
 .DS_Store
+
+# Benchmark tool built in place
+/bench/godoc/godoc
