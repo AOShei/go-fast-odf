@@ -3,6 +3,22 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.4.4
+
+Pins go-fast-core v0.1.30 (after v0.1.29).
+
+- **A table in a note, comment or cell is written by core's
+  `Lines.AddTable`,** in place of this library's `tableLine`: the same
+  rows on lines, cells by tabs, and spans for collapsed rows and columns
+  with their line breaks and tabs. What changes, core's rule for a table
+  written as lines, the plain text renderer's: a line feed or tab inside
+  a cell is a space, so that a row is one line (a cell of two paragraphs
+  was two lines), and the table's text is not trimmed of its own, the
+  block's ends are.
+- Over the corpus with spans on, against v0.4.3: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes; none has a table in a note or
+  cell with a line feed in a cell or white space at its ends.
+
 ## v0.4.3
 
 Pins go-fast-core v0.1.29 (after v0.1.28).
