@@ -59,9 +59,17 @@ func visibility(v string) gofastcore.Display {
 }
 
 // table reads table:table.
-func (r *reader) table(c ctxt, dst *[]gofastcore.Block) {
+func (r *reader) table(c ctxt, dst *[]gofastcore.Block) { r.namedTable(c, "", dst) }
+
+// namedTable reads table:table, named by its table:name, else by
+// fallback (the name of the frame that holds it).
+func (r *reader) namedTable(c ctxt, fallback string, dst *[]gofastcore.Block) {
 	var cuts int64
-	name := cutName(r.attr(ns.Table, "name"), &cuts)
+	name := r.attr(ns.Table, "name")
+	if name == "" {
+		name = fallback
+	}
+	name = cutName(name, &cuts)
 	t := &tableIn{}
 	r.tableBody(c, t, false)
 	if r.stopped {

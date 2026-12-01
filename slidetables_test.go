@@ -72,8 +72,113 @@ func TestSlideTableInTextBox(t *testing.T) {
 // directly in a draw:frame (ODF 1.3 part 3, 10.4.1, lists table:table
 // among a frame's children).
 func TestSlideTable(t *testing.T) {
-	t.Skip("known bug, not yet fixed: (*reader).frame in internal/odt/frames.go has no case for table:table " +
-		"and skips it, so the table gives no block (the slide keeps only its text)")
 	frame := `<draw:frame draw:name="Table 1" svg:x="2cm" svg:y="6cm" svg:width="20cm" svg:height="4cm">` + slideTable + `</draw:frame>`
 	checkSlideTable(t, extract(t, bodyDoc(t, slideMIME, "", slideWithTable(frame)), nil))
+}
+
+// frameTable is a table as Impress and Draw write one: no name of its
+// own (the frame has it), its first row styled by the table's template
+// and not declared a header, and a picture of itself after it (a
+// replacement for programs that cannot read the table).
+const frameTable = `<table:table table:template-name="default" table:use-first-row-styles="true">` +
+	`<table:table-column table:number-columns-repeated="2"/>` +
+	`<table:table-row><table:table-cell><text:p>Pump</text:p></table:table-cell><table:table-cell><text:p>4 bar</text:p></table:table-cell></table:table-row>` +
+	`</table:table><draw:image xlink:href="Pictures/TablePreview1.svm"/>`
+
+// emptyFrameTable is such a table with no text: it gives no table, and
+// its picture, a drawing of an empty table, is not given either.
+const emptyFrameTable = `<table:table><table:table-row><table:table-cell/></table:table-row></table:table>` +
+	`<draw:image xlink:href="Pictures/TablePreview2.svm"/>`
+
+var previews = []member{{name: "Pictures/TablePreview1.svm", data: "VCLMTF"}, {name: "Pictures/TablePreview2.svm", data: "VCLMTF"}}
+
+// checkFrameTable checks a table block of frameTable: named by its frame,
+// no header row, display as wanted.
+func checkFrameTable(t *testing.T, b gofastcore.Block, name string, display gofastcore.Display) {
+	t.Helper()
+	if b.Table == nil {
+		t.Fatalf("not a table: %+v", b)
+	}
+	if b.Attrs[gofastcore.AttrName] != name || b.Table.HeaderRows != 0 || b.Display != display {
+		t.Errorf("attrs %v, header rows %d, display %v; want name %q, display %v", b.Attrs, b.Table.HeaderRows, b.Display, name, display)
+	}
+}
+
+// TestSlideTableNamedByFrame: a table with no name of its own takes its
+// frame's; its picture of itself is not given, nor that of a table with
+// no text; a frame on a hidden layer hides its table, as it hides a text
+// box.
+func TestSlideTableNamedByFrame(t *testing.T) {
+	styles := stylesXML(``, ``, `<draw:layer-set><draw:layer draw:name="layout"/><draw:layer draw:name="secret" draw:display="none"/></draw:layer-set>`)
+	body := `<office:presentation><draw:page draw:name="page1">` +
+		`<draw:frame draw:name="Spare" draw:layer="secret" svg:x="2cm" svg:y="9cm">` + frameTable + `</draw:frame>` +
+		`<draw:frame draw:name="Table 1" draw:layer="layout" svg:x="2cm" svg:y="5cm">` + frameTable + `</draw:frame>` +
+		`<draw:frame draw:layer="layout" svg:x="2cm" svg:y="1cm"><draw:text-box><text:p>Above</text:p></draw:text-box></draw:frame>` +
+		`<draw:frame draw:layer="layout" svg:x="2cm" svg:y="12cm">` + emptyFrameTable + `</draw:frame>` +
+		`</draw:page></office:presentation>`
+	doc := extract(t, bodyDoc(t, slideMIME, "", body, append([]member{{name: "styles.xml", data: styles}}, previews...)...), nil)
+	blocks := doc.Parts[0].Blocks
+	check(t, blocks, `
+paragraph Above
+table |Pump|4 bar
+table{hidden} |Pump|4 bar`)
+	if len(blocks) != 3 {
+		return
+	}
+	checkFrameTable(t, blocks[1], "Table 1", 0)
+	checkFrameTable(t, blocks[2], "Spare", gofastcore.DisplayHidden)
+	if hasWarning(doc, gofastcore.WarnPartNoText) {
+		t.Error("part.no_text on a slide with a table")
+	}
+}
+
+// TestSlideOnlyTable: a slide that holds only a table has text.
+func TestSlideOnlyTable(t *testing.T) {
+	body := `<office:presentation><draw:page draw:name="page1"><draw:frame draw:name="Table 1" svg:x="2cm" svg:y="5cm">` + frameTable + `</draw:frame></draw:page></office:presentation>`
+	doc := extract(t, bodyDoc(t, slideMIME, "", body, previews...), nil)
+	check(t, doc.Parts[0].Blocks, `table |Pump|4 bar`)
+	if hasWarning(doc, gofastcore.WarnPartNoText) {
+		t.Error("part.no_text on a slide with a table")
+	}
+}
+
+// TestTextFrameTable: a table directly in a frame of a text document is
+// read after the paragraph that anchors the frame, as a text box is; a
+// frame not displayed hides it.
+func TestTextFrameTable(t *testing.T) {
+	data := textDoc(t, "",
+		`<text:p>Before<draw:frame draw:name="Table 1">`+frameTable+`</draw:frame> after</text:p>`+
+			`<text:p>Next<draw:frame draw:name="Gone" draw:display="none">`+frameTable+`</draw:frame></text:p>`, previews...)
+	b := body(t, extract(t, data, nil))
+	check(t, b, `
+paragraph Before after
+table |Pump|4 bar
+paragraph Next
+table{hidden} |Pump|4 bar`)
+	if len(b) == 4 {
+		checkFrameTable(t, b[1], "Table 1", 0)
+		checkFrameTable(t, b[3], "Gone", gofastcore.DisplayHidden)
+	}
+}
+
+// TestDrawingTable: a table on a drawing's page is read in its place in
+// the reading order, named by its frame.
+func TestDrawingTable(t *testing.T) {
+	body := `<office:drawing><draw:page draw:name="Plan">` +
+		`<draw:custom-shape svg:x="2cm" svg:y="12cm"><text:p>Below</text:p></draw:custom-shape>` +
+		`<draw:frame draw:name="Table1" svg:x="2cm" svg:y="6cm">` + frameTable + `</draw:frame>` +
+		`<draw:custom-shape svg:x="2cm" svg:y="2cm"><text:p>Above</text:p></draw:custom-shape>` +
+		`</draw:page></office:drawing>`
+	doc := extract(t, bodyDoc(t, drawMIME, "", body, previews...), nil)
+	if len(doc.Parts) != 1 || doc.Parts[0].Kind != gofastcore.PartPage {
+		t.Fatalf("parts %+v", doc.Parts)
+	}
+	blocks := doc.Parts[0].Blocks
+	check(t, blocks, `
+paragraph Above
+table |Pump|4 bar
+paragraph Below`)
+	if len(blocks) == 3 {
+		checkFrameTable(t, blocks[1], "Table1", 0)
+	}
 }

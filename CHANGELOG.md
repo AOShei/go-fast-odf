@@ -3,6 +3,25 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+- **A table directly in a frame is read.** Impress and Draw write a
+  table as `table:table` in a `draw:frame`, which the frame reader
+  skipped: the table was lost with nothing said, and a slide holding only
+  a table had `part.no_text`. It is now a `table` block at the frame's
+  place, read as any other table, named by its own `table:name` or else
+  the frame's `draw:name`, hidden when the frame is not displayed (its
+  own `draw:display` or its layer's), as go-fast-ooxml gives a table on a
+  PowerPoint slide. The picture of the table LibreOffice keeps beside it
+  (`TablePreviewN.svm`), given until now as an `image` block, is not
+  given: it is a drawing of the table. The same path serves slides,
+  drawings' pages and frames in text documents.
+- Over the corpus with spans and cells on, against v0.4.6: 4 dev files
+  (of 192 OpenDocument files) change, and only so: 5 tables recovered,
+  7 table pictures no longer given (two of them of tables with no
+  text); no held-out file (of 68) and no file of the repository's
+  testdata changes.
+
 ## v0.4.6
 
 On go-fast-core v0.1.31, as v0.4.5.
