@@ -5,6 +5,13 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Image map areas keep their address.** The notes of an image map's
+  area (its `svg:title` and `svg:desc`) carry the area's address as a
+  link span over their whole text, with `Options.Spans`; the address was
+  not given. go-fast-html gives the notes of an `area` the same link. An
+  area with an address and no title or description has no note, and its
+  address is still not given; an area with `draw:nohref` has no link. No
+  file of the corpus has an image map: nothing there changes.
 - **`Image.Href`** (core v0.1.33): a picture inside a drawing's link
   (`draw:a` around a frame, or around a group of frames; in a text, on a
   slide or a page) or inside a text link (`text:a` around a frame in a

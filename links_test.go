@@ -2,6 +2,7 @@ package gofastodf
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -93,5 +94,42 @@ func TestImageHrefBudget(t *testing.T) {
 	}
 	if lo < gofastcore.BlockCost+len(long) {
 		t.Errorf("the picture is given with a budget of %d, less than a block and its address (%d)", lo, gofastcore.BlockCost+len(long))
+	}
+}
+
+// TestAreaLinks: the notes of an image map's area (svg:title, svg:desc)
+// carry its address as a link span over their whole text, with
+// Options.Spans, as go-fast-html gives an area's alt; an area with an
+// address and no text has no note.
+func TestAreaLinks(t *testing.T) {
+	area := func(attrs, inner string) string {
+		return `<draw:area-rectangle svg:x="0cm" svg:y="0cm" svg:width="1cm" svg:height="1cm" ` + attrs + `>` + inner + `</draw:area-rectangle>`
+	}
+	areas := area(`xlink:href="https://example.org/x"`, `<svg:title>Go to X</svg:title><svg:desc>Section X</svg:desc>`) +
+		area(`xlink:href="#page2"`, `<svg:desc>Y</svg:desc>`) +
+		area(`xlink:href="https://example.org/z"`, ``) +
+		area(`draw:nohref="nohref"`, `<svg:title>No link</svg:title>`)
+	data := textDoc(t, "", `<text:p><draw:frame><draw:image xlink:href="Pictures/a.png"/><svg:title>Map</svg:title><draw:image-map>`+
+		areas+`</draw:image-map></draw:frame></text:p>`, member{name: "Pictures/a.png", data: "png"})
+	notes := func(doc *gofastcore.Document) []string {
+		var out []string
+		for _, b := range doc.AllBlocks() {
+			if b.Kind != gofastcore.KindNote {
+				continue
+			}
+			s := b.Attrs["attribute"] + ":" + b.Text
+			for _, sp := range b.Spans {
+				s += fmt.Sprintf("[%d,%d %s]", sp.Start, sp.End, sp.Href)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	want := "svg:title:Go to X[0,7 https://example.org/x]|svg:desc:Section X[0,9 https://example.org/x]|svg:desc:Y[0,1 #page2]|svg:title:No link"
+	if got := strings.Join(notes(extract(t, data, &gofastcore.Options{Spans: true})), "|"); got != want {
+		t.Errorf("notes\n got %s\nwant %s", got, want)
+	}
+	if got := strings.Join(notes(extract(t, data, nil)), "|"); got != "svg:title:Go to X|svg:desc:Section X|svg:desc:Y|svg:title:No link" {
+		t.Errorf("without spans: %s", got)
 	}
 }
