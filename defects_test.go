@@ -58,3 +58,19 @@ func TestStyleKindInHeader(t *testing.T) {
 		t.Errorf("attrs %v", b[0].Attrs)
 	}
 }
+
+// TestBookmarkAnchor: the bookmark that starts a paragraph or heading is
+// its Loc.Anchor when it has no xml:id, as go-fast-rtf and go-fast-msbin
+// anchor one; a bookmark after text is not.
+func TestBookmarkAnchor(t *testing.T) {
+	data := textDoc(t, "", `<text:h text:outline-level="1"><text:bookmark-start text:name="__RefHeading__1"/>Intro<text:bookmark-end text:name="__RefHeading__1"/></text:h>`+
+		`<text:p> <text:span><text:bookmark text:name="first"/></text:span><text:bookmark text:name="second"/>Body</text:p>`+
+		`<text:p>Late<text:bookmark text:name="late"/></text:p>`+
+		`<text:p xml:id="own"><text:bookmark text:name="other"/>Own</text:p>`)
+	b := body(t, extract(t, data, nil))
+	for i, want := range []string{"__RefHeading__1", "first", "", "own"} {
+		if b[i].Loc.Anchor != want {
+			t.Errorf("block %d anchor %q, want %q", i, b[i].Loc.Anchor, want)
+		}
+	}
+}

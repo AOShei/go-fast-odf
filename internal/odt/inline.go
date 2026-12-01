@@ -270,7 +270,12 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 	case "execute-macro":
 		r.act(ActMacroField)
 		r.inline(p, ru, s.Depth())
-	case "soft-page-break", "bookmark", "bookmark-start", "bookmark-end", "reference-mark",
+	case "bookmark", "bookmark-start":
+		if p.t.Empty() && p.bookmark == "" {
+			p.bookmark = r.attr(ns.Text, "name")
+		}
+		s.Skip()
+	case "soft-page-break", "bookmark-end", "reference-mark",
 		"reference-mark-start", "reference-mark-end", "change-start", "change-end",
 		"toc-mark", "toc-mark-start", "toc-mark-end", "alphabetical-index-mark",
 		"alphabetical-index-mark-start", "alphabetical-index-mark-end", "user-index-mark",

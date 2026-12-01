@@ -89,7 +89,7 @@ One part of kind `body`, numbered 1, and, when the document stores values it nev
 
 `meta.xml`: `dc:title`, `dc:subject`, `meta:keyword` (one entry each), `dc:language`, `meta:creation-date`, `dc:date`, `meta:generator`. `Authors` is `meta:initial-creator`, or `dc:creator` when there is no initial creator; a different `dc:creator` is `Extra["last_modified_by"]`. Also in `Extra`: `description`, `revision` (editing cycles), `editing_duration`, `print_date`, `printed_by`, `template`. Dates without a zone are read as UTC. Each user-defined property (`meta:user-defined`) is a paragraph of the stored part with its value as text, its name in `Attrs["name"]` and `stored` `custom_property`, as every go-fast library gives a property the author or a program defined (go-fast-core v0.2.0); before v0.5.0 it was `Extra["custom:<name>"]`. The program that wrote the file is `Application` only.
 
-`Loc.Anchor` is the paragraph's `xml:id` (for headings also `text:id`). With `Options.Spans`, spans carry bold, italic, underline, strike, superscript and subscript set by a span's own text style, and link targets of `text:a`.
+`Loc.Anchor` is the paragraph's `xml:id` (for headings also `text:id`), else the name of the bookmark that starts it (`text:bookmark` or `text:bookmark-start` before any of its text, such as the `__RefHeading__` bookmarks a table of contents makes), as go-fast-rtf and go-fast-msbin anchor a paragraph. With `Options.Spans`, spans carry bold, italic, underline, strike, superscript and subscript set by a span's own text style, and link targets of `text:a`.
 
 ## How a spreadsheet maps
 

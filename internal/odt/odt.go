@@ -621,7 +621,11 @@ type para struct {
 	hasMarker bool
 	markerCut bool               // the producer's label was cut at the length of a label
 	hidden    gofastcore.Display // the paragraph is hidden (text:hidden-paragraph)
-	cut       bool
+	// bookmark is the name of the bookmark that starts the paragraph
+	// (text:bookmark or text:bookmark-start before any text), its
+	// anchor when it has no xml:id.
+	bookmark string
+	cut      bool
 	// drawn holds the ranges of after that drawings anchored in the
 	// paragraph added (pictures, text boxes): what hides the paragraph
 	// hides them.
@@ -671,6 +675,11 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 	r.cur = p
 	r.inline(p, run{eff: ps}, s.Depth())
 	r.cur, r.held = outer, held
+	if anchor == "" && p.bookmark != "" {
+		// The bookmark that starts the paragraph names it, as go-fast-rtf
+		// and go-fast-msbin anchor a paragraph.
+		anchor = cutLabel(p.bookmark, &cuts)
+	}
 
 	written := p.t.Len()
 	text, spans, display := p.t.Finish()

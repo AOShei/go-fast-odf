@@ -5,6 +5,12 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A paragraph is anchored by the bookmark that starts it** (O10):
+  without an `xml:id` (which LibreOffice rarely writes), `Loc.Anchor` is
+  the name of a `text:bookmark` or `text:bookmark-start` before any of the
+  paragraph's or heading's text, as go-fast-rtf and go-fast-msbin anchor
+  one. Bench set: 1,608 anchors in 255 ODT files (none had one); dev: 13
+  in 3 files; held-out: 4 in 3 files.
 - **Paragraph styles that declare a kind** (O6, go-fast-core's
   `KindOfStyle`, the one table go-fast-ooxml, go-fast-msbin and
   go-fast-rtf read): a `text:p` in `Title` is a heading of level 1 with
