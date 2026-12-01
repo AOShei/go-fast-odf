@@ -16,16 +16,17 @@ All notable changes to go-fast-odf are recorded here, in the style of
   they were found before on 20,000 random sheets.
 - **Performance: the last paragraph style resolved is kept** (with P-8):
   paragraphs one after another, and the cells of a sheet, mostly share
-  one style, which was looked up again for each. Bench ODS: 93.5 to 90.7
-  billion instructions (-3.0% more; -10.3% with P-8 against before);
-  ODT, ODP and the corpus unchanged (within 0.5%). Output identical.
+  one style, which was looked up again for each. Bench ODS: 93.0 to 90.6
+  billion instructions (-2.6% more; -9.7% with P-8 and O16 against the
+  round's features before them, -9.7% against v0.4.6's main too); ODT,
+  ODP and the corpus unchanged (within 0.8%). Output identical.
 - **Performance: a sheet's cells are read faster** (P-8): a cell's
   attributes are read in one pass over them (core v0.2.0's
   `xmlscan.AttrAt`) instead of an `Attr` call each, and the last cell
   style resolved is kept, as neighbouring cells mostly share one. The
-  1,265 bench ODS files take 7.6% fewer instructions (101.1 to 93.5
-  billion, best of two rounds of two); the other sets are unchanged
-  (within 0.5%). The output is the same, byte for byte, over every
+  1,265 bench ODS files take 7.5% fewer instructions (100.5 to 93.0
+  billion, best of three rounds, the branches in turns); the other sets
+  are unchanged (within 0.8%). The output is the same, byte for byte, over every
   ODF file of the corpus and the bench sets.
 - **A cell of a value type core does not name gives no value detail**:
   with `Options.Cells`, a sheet's cell whose `office:value-type` is not
@@ -140,7 +141,8 @@ All notable changes to go-fast-odf are recorded here, in the style of
   inherit from it, automatic styles ("P12") are passed over, and the
   resolved style keeps it as a number. O6 as first written made the
   bench ODT files take 2.5% more instructions; with this, the round's
-  features cost 1.5% there (28.2 to 28.6 billion). Output identical.
+  features cost 1.6% there (28.2 to 28.6 billion; against v0.4.6's
+  main, with core v0.2.0's gains, -0.3%). Output identical.
 - **Paragraph styles that declare a kind** (O6, go-fast-core's
   `KindOfStyle`, the one table go-fast-ooxml, go-fast-msbin and
   go-fast-rtf read): a `text:p` in `Title` is a heading of level 1 with
