@@ -5,6 +5,25 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **OLE objects are unwrapped** (O11, with go-fast-core v0.2.0's
+  `oleobject`, as every go-fast library unwraps them): the file an
+  object packager wrapped is handed on with its own name, a `Package`
+  stream (an OOXML file) or `CONTENTS` as the file it is, a Word, Excel
+  or PowerPoint document stored as the object's streams with its
+  extension and media type (`Object 1.xls`,
+  `application/vnd.ms-excel`); an `Equation Native` object is counted as
+  an equation in `input.unread_content`, and a linked object in
+  `input.external_reference`. They were handed on as LibreOffice stores
+  them, a compound file named `application/vnd.sun.star.oleobject`, which
+  no extractor reads. A flat file's OLE object (`office:binary-data` in
+  `draw:object-ole`) was not handed on at all, and now is. A member that
+  is not a compound file, or whose file is an empty stream (17 Excel
+  objects of the bench set have an empty `contents` stream beside their
+  `Workbook`, which `oleobject` takes first), is handed on whole as
+  before. Over the corpus and bench files, of 59 objects: 17 files in
+  streams (the 3 of the dev set among them), 5 Excel workbooks, 18
+  compound documents of other programs, 1 equation, 18 handed on whole
+  (17 with an empty stream, 1 not a compound file).
 - **Breaking: user-defined properties are stored data** (core v0.2.0's
   stored kind `custom_property`): each `meta:user-defined` is a paragraph
   of the stored part, first there, its value as text and its name in

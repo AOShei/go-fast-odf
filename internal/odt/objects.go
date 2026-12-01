@@ -3,12 +3,15 @@ package odt
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"io"
 	"slices"
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/cfb"
 	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/oleobject"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/odpkg"
@@ -37,9 +40,9 @@ func (r *reader) object(c ctxt, name string, dst *[]gofastcore.Block) bool {
 		return false
 	}
 	if href == "" {
-		// The object held in the element (a flat file): MathML, or a
-		// whole document.
-		return r.inlineObject(c, name, dst)
+		// The object held in the element (a flat file): MathML, a whole
+		// document, or an OLE object's compound file in base64.
+		return r.inlineObject(c, name, ole, dst)
 	}
 	s.Skip()
 	member := odpkg.Resolve(href)
@@ -48,8 +51,11 @@ func (r *reader) object(c ctxt, name string, dst *[]gofastcore.Block) bool {
 	}
 	r.seenObjects[member] = true
 	if ole || r.pkg.Has(member) {
-		// An OLE object is one member, as its program stored it.
-		return r.child(member, r.pkg.MediaType(member), func() ([]byte, error) { return r.readMember(member) })
+		// An OLE object is one member, as its program stored it: a
+		// compound file, whose file is taken out of it.
+		data, err := r.readMember(member)
+		r.oleObject(member, r.pkg.MediaType(member), data, err)
+		return false
 	}
 	mime := r.pkg.MediaType(member + "/")
 	contentName := member + "/content.xml"
@@ -83,6 +89,65 @@ func (r *reader) object(c ctxt, name string, dst *[]gofastcore.Block) bool {
 	return r.child(member, mime, func() ([]byte, error) { return r.repack(member, mime) })
 }
 
+// oleObject hands on the file an OLE object holds, read with core's
+// oleobject as every go-fast library reads one: a file the object
+// packager wrapped, with the name it was given; an OOXML file (a
+// Package stream) or what the embedding program wrote (CONTENTS); a
+// Word, Excel or PowerPoint document, with its extension and media
+// type. An equation (Equation Native) is counted in
+// input.unread_content, not handed on, and an object linked to a file
+// outside is counted in input.external_reference. A member that is not
+// a compound file is handed on as it is, with the media type the
+// manifest gives it.
+//
+// member names the object (its member, or in a flat file the frame that
+// holds it); data is what was read of it, err why it could not be.
+func (r *reader) oleObject(member, mime string, data []byte, err error) {
+	if r.stopped {
+		return
+	}
+	if err != nil {
+		r.child(member, mime, func() ([]byte, error) { return nil, err })
+		return
+	}
+	f, err := cfb.Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		r.child(member, mime, func() ([]byte, error) { return data, nil })
+		return
+	}
+	label := r.label(member)
+	o := oleobject.Inspect(f, label)
+	switch {
+	case o.Link:
+		r.external[RefObject]++
+		return
+	case o.Kind == oleobject.Equation:
+		r.addUnread("equation", "equations")
+		return
+	}
+	// The file in it is no larger than the compound file that holds it,
+	// which was charged to the budget as it was read.
+	name, inner, cut, err := o.Read(f, int64(len(data)))
+	switch {
+	case errors.Is(err, oleobject.ErrWhole):
+		// A compound document at the root: the member is the file.
+		inner, err = data, nil
+	case err != nil && len(inner) > 0:
+		// Read as far as it could be: what was read is handed on.
+		err = nil
+	case err == nil && len(inner) == 0:
+		// An empty stream (an Excel object can have an empty
+		// "contents" beside its Workbook, which oleobject takes first):
+		// the compound file is handed on whole, as the manifest names
+		// it, so that nothing it holds is lost.
+		name, inner, o.MIME = label, data, mime
+	}
+	if cut {
+		r.lost(capLabel, 1)
+	}
+	r.child(name, o.MIME, func() ([]byte, error) { return inner, err })
+}
+
 // bodyMIME gives the media type of a document by its body element.
 var bodyMIME = map[string]string{
 	"text":         "application/vnd.oasis.opendocument.text",
@@ -114,8 +179,9 @@ func (r *reader) subDocument(sub *xmlscan.Scanner, c ctxt, name string, dst *[]g
 	}
 }
 
-// inlineObject reads an object held in its element.
-func (r *reader) inlineObject(c ctxt, name string, dst *[]gofastcore.Block) bool {
+// inlineObject reads an object held in its element. An OLE object's
+// compound file is in office:binary-data, named by the frame.
+func (r *reader) inlineObject(c ctxt, name string, ole bool, dst *[]gofastcore.Block) bool {
 	s := &r.s
 	depth := s.Depth()
 	found := false
@@ -137,6 +203,16 @@ func (r *reader) inlineObject(c ctxt, name string, dst *[]gofastcore.Block) bool
 		case s.Space() == ns.Office && bodyMIME[string(s.Local())] != "":
 			r.addUnread("embedded document held in a flat file", "embedded documents held in a flat file")
 			s.Skip()
+		case ole && s.Space() == ns.Office && string(s.Local()) == "binary-data":
+			if data := r.binaryData(); len(data) > 0 {
+				label := name
+				if label == "" {
+					label = "object"
+				}
+				r.oleObject(label, "", data, nil)
+			}
+			// The frame's picture of the object is still given, as for
+			// an object in a member.
 		}
 	}
 	return found
