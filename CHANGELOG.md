@@ -5,6 +5,22 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.1**, whose `oleobject.Inspect` takes the
+  stream that holds an embedded object, and a Word, Excel or PowerPoint
+  document its class names whose streams are there, over an empty
+  `contents` beside it. odf's workaround, which handed every object whose
+  stream was empty on whole as the manifest names it, goes. Of the 18
+  bench objects it handed on so, 3 are now Excel workbooks (`Object
+  1.xls`, `application/vnd.ms-excel`) and 5 Word documents (`.doc`,
+  `application/msword`); the other 10 (9 CorelDRAW drawings, 1
+  WordPerfect document) have only an empty `contents` among the streams
+  core knows, which v0.2.1 still takes: odf hands them on whole as
+  `application/x-ole-storage`, as core names another program's compound
+  document (they were `application/vnd.sun.star.oleobject`). Nothing
+  else changes over the corpus and the bench sets; the held-out files do
+  not change. Of the rest of v0.2.1, the faster `cfb` name index serves
+  the reading of OLE objects; `numbering` and `element_data` are not
+  used here.
 - **Speaker notes are text with its formatting, as in go-fast-ooxml**
   (Andrew, 2026-12-01):
   - a picture, a chart, another embedded object or a sound or video on a
