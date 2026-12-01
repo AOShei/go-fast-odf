@@ -138,6 +138,8 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 		case space == ns.Draw && local == "applet":
 			r.active++
 			s.Skip()
+		case space == ns.Draw && local == "image-map":
+			r.imageMap(dst)
 		case space == ns.Office && local == "event-listeners":
 			// What the frame runs when clicked or the like, counted as
 			// the event handlers of the rest of the document are.
@@ -195,6 +197,72 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 	*dst = append(*dst, gofastcore.Block{})
 	copy((*dst)[imgAt+1:], (*dst)[imgAt:])
 	(*dst)[imgAt] = *img
+}
+
+// imageMap reads draw:image-map: the areas of the frame's picture that
+// link somewhere. An area's title and description (svg:title, svg:desc;
+// the title is what HTML calls an area's alt text) are attribute notes,
+// as go-fast-html gives an area's alt; a description that repeats the
+// title, or the reverse, is given once. An area's address is an
+// ordinary hyperlink: not an external reference, and not given, as
+// go-fast-html does not give an area's; one that runs a macro, and the
+// area's event handlers, are active content.
+func (r *reader) imageMap(dst *[]gofastcore.Block) {
+	s := &r.s
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		if s.Space() != ns.Draw || !strings.HasPrefix(string(s.Local()), "area-") {
+			s.Skip()
+			continue
+		}
+		if isMacro(r.attr(ns.XLink, "href")) {
+			r.active++
+		}
+		r.area(dst)
+	}
+}
+
+// area reads an area of an image map (draw:area-rectangle, -circle,
+// -polygon) whose Start is current.
+func (r *reader) area(dst *[]gofastcore.Block) {
+	s := &r.s
+	var first string // the title or description given first
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		space, local := s.Space(), string(s.Local())
+		switch {
+		case space == ns.SVG && (local == "title" || local == "desc"):
+			text := r.plain(s.AppendText(nil))
+			if text == "" || text == first {
+				continue
+			}
+			if first == "" {
+				first = text
+			}
+			r.emit(dst, gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+				Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, attrAttribute: "svg:" + local}})
+		case space == ns.Office && local == "event-listeners":
+			if style.HasChildren(s) {
+				r.active++
+			}
+		default:
+			s.Skip()
+		}
+	}
 }
 
 // signatureAttrs are the attributes of loext:signatureline that hold

@@ -240,3 +240,65 @@ note Director
 note ada@example.com
 note Sign here.`)
 }
+
+// TestImageMap: the title and description of each area of a picture's
+// image map (svg:title, svg:desc in draw:area-*) are attribute notes
+// after the picture, a description repeating the title given once; an
+// area's address is an ordinary hyperlink, not an external reference,
+// unless it runs a macro, which is active content, as are an area's
+// event handlers.
+func TestImageMap(t *testing.T) {
+	const script = `xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0"`
+	area := func(kind, attrs, inner string) string {
+		return `<draw:area-` + kind + ` ` + attrs + `>` + inner + `</draw:area-` + kind + `>`
+	}
+	frame := func(areas string) string {
+		return `<text:p>Plan<draw:frame draw:name="Map"><draw:image xlink:href="Pictures/a.png"/><svg:title>Site plan</svg:title>` +
+			`<draw:image-map>` + areas + `</draw:image-map></draw:frame></text:p>`
+	}
+	links := area("rectangle", `xlink:href="https://example.com/north" office:target-frame-name="_blank" svg:x="0cm" svg:y="0cm" svg:width="1cm" svg:height="1cm"`,
+		`<svg:title>North door</svg:title><svg:desc>Entrance from the car park</svg:desc>`) +
+		area("circle", `xlink:href="#page2" svg:cx="1cm" svg:cy="1cm" svg:r="1cm"`, `<svg:title> Lobby </svg:title><svg:desc>Lobby</svg:desc>`) +
+		area("polygon", `draw:nohref="nohref" svg:points="0,0 1,1 0,1"`, `<svg:desc>Garden</svg:desc>`)
+	png := member{name: "Pictures/a.png", data: "png"}
+	data := textDoc(t, "", frame(links), png)
+	doc := extract(t, data, nil)
+	b := body(t, doc)
+	check(t, b, `
+paragraph Plan
+image Site plan
+note North door
+note Entrance from the car park
+note Lobby
+note Garden`)
+	var got []string
+	for _, x := range b[2:] {
+		if x.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteAttribute {
+			t.Errorf("note type %q", x.Attrs[gofastcore.AttrNoteType])
+		}
+		got = append(got, x.Attrs["attribute"])
+	}
+	if want := "svg:title svg:desc svg:title svg:desc"; strings.Join(got, " ") != want {
+		t.Errorf("attributes %v, want %s", got, want)
+	}
+	if hasWarning(doc, gofastcore.WarnInputExternalReference) || hasWarning(doc, gofastcore.WarnInputActiveContent) {
+		t.Errorf("warnings %+v", doc.Warnings)
+	}
+	check(t, body(t, extract(t, data, &gofastcore.Options{Images: gofastcore.ImagesNone})), `
+paragraph Plan
+note North door
+note Entrance from the car park
+note Lobby
+note Garden`)
+	for name, areas := range map[string]string{
+		"macro": area("rectangle", `xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"`, `<svg:title>Run</svg:title>`),
+		"event handler": area("rectangle", `xlink:href="https://example.com/"`,
+			`<svg:title>Run</svg:title><office:event-listeners><script:event-listener `+script+` script:language="ooo:script" script:event-name="dom:mouseover" xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"/></office:event-listeners>`),
+	} {
+		doc := extract(t, textDoc(t, "", frame(areas), png), nil)
+		if !hasWarning(doc, gofastcore.WarnInputActiveContent) {
+			t.Errorf("%s: no input.active_content", name)
+		}
+		check(t, body(t, doc), "paragraph Plan\nimage Site plan\nnote Run")
+	}
+}

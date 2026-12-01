@@ -5,6 +5,18 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **The titles and descriptions of an image map's areas are read.**
+  `draw:image-map` in a frame was skipped. Each area's `svg:title`
+  (LibreOffice's alternative text of the area, HTML's `area alt`) and
+  `svg:desc` are now `note` blocks of type `attribute`, as go-fast-html
+  gives an area's `alt`, after the frame's picture, also with
+  `ImagesNone`; a description that repeats the title is given once. An
+  area's address is an ordinary hyperlink, so it raises no
+  `input.external_reference`; an address that runs a macro, and an
+  area's event handlers, raise `input.active_content`. No file of the
+  corpus or of the repository's testdata has an image map: nothing
+  changes there.
+
 - **A frame's event handlers are active content.** `office:event-listeners`
   in a `draw:frame` was skipped, so a frame's handlers (what it runs when
   clicked) did not raise `input.active_content`; they now do, as
