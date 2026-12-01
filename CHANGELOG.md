@@ -5,6 +5,13 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.0 (schema 0.3).** Every document now says
+  `schema_version` 0.3. An embedded document past core's depth limit
+  (`Limits.MaxDepth`) is a stub with `limit.exceeded` (error), no longer
+  `child.not_extracted`: reaching the bound is a cut like any other. The
+  pin alone changes nothing else over the corpus's OpenDocument files
+  (192 dev, 68 held-out) and the 3,783 bench files.
+
 - **`input.unread_content` is one warning, worded by core's
   `UnreadContentMessage`**, as in every library: `2 embedded objects, 1
   floating frame, 1 plug-in`, where there was one warning a kind, `2

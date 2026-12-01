@@ -207,7 +207,7 @@ func TestChildren(t *testing.T) {
 	for d := doc.Children[0]; ; d = d.Children[0] {
 		depth++
 		if len(d.Parts) == 0 {
-			if depth != gofastcore.DefaultMaxDepth+1 || d.Warnings[0].Code != gofastcore.WarnChildNotExtracted {
+			if depth != gofastcore.DefaultMaxDepth+1 || d.Warnings[0].Code != gofastcore.WarnLimitExceeded {
 				t.Errorf("depth %d: %+v", depth, d.Warnings)
 			}
 			break
