@@ -5,6 +5,10 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Pins go-fast-core v0.1.33** (after v0.1.31). The pin alone changes
+  no output: over the public corpus's OpenDocument files (192 dev, 68
+  held-out) and the repository's test data, with spans on and off, every
+  document is the same as on v0.1.31.
 - **A table's header rows may be all its rows**, where the file declares
   them so: a one-row table on a slide whose first row takes the header
   styles, a table whose rows are all in `table:table-header-rows`, a
