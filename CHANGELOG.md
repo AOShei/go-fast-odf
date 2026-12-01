@@ -5,6 +5,13 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Index marks keep their entries** (O13): the entry an index mark in
+  point form adds (`text:alphabetical-index-mark`, `text:toc-mark`,
+  `text:user-index-mark`, its `text:string-value` after an alphabetical
+  entry's keys) is a `note` of type `field` after its paragraph, stored as
+  a field code, as go-fast-ooxml and go-fast-rtf give Word's `XE` and `TC`
+  fields. It was left out. No file of the corpus or the bench sets has
+  one.
 - **Form targets are outside references** (O12): where a form sends its
   data (`form:form`'s `xlink:href`) and the database it reads
   (`form:connection-resource`) count in `input.external_reference`

@@ -275,10 +275,13 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 			p.bookmark = r.attr(ns.Text, "name")
 		}
 		s.Skip()
+	case "alphabetical-index-mark", "toc-mark", "user-index-mark":
+		r.indexMark(p, local)
+		s.Skip()
 	case "soft-page-break", "bookmark-end", "reference-mark",
 		"reference-mark-start", "reference-mark-end", "change-start", "change-end",
-		"toc-mark", "toc-mark-start", "toc-mark-end", "alphabetical-index-mark",
-		"alphabetical-index-mark-start", "alphabetical-index-mark-end", "user-index-mark",
+		"toc-mark-start", "toc-mark-end",
+		"alphabetical-index-mark-start", "alphabetical-index-mark-end",
 		"user-index-mark-start", "user-index-mark-end", "bibliography-mark-end":
 		s.Skip()
 	case "p", "h":
@@ -293,6 +296,31 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		// value as their content.
 		r.inline(p, ru, s.Depth())
 	}
+}
+
+// indexMark reads an index mark in point form (text:alphabetical-index-mark,
+// text:toc-mark, text:user-index-mark), whose Start is current: the entry
+// it adds to an index, which the text does not show, is a note of type
+// field after the paragraph, stored data (stored=field_code), as
+// go-fast-ooxml and go-fast-rtf give Word's XE and TC fields. The keys of
+// an alphabetical index entry come first, each followed by a colon, as
+// XE writes them ("Fruit: Apple"). A mark in range form marks text the
+// paragraph shows, and gives nothing more.
+func (r *reader) indexMark(p *para, local string) {
+	entry := r.attrValue("string-value")
+	if entry == "" {
+		return
+	}
+	if local == "alphabetical-index-mark" {
+		for _, key := range []string{r.attrValue("key2"), r.attrValue("key1")} {
+			if key != "" {
+				entry = key + ": " + entry
+			}
+		}
+	}
+	r.emit(&p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: entry,
+		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteField, gofastcore.AttrField: local,
+			gofastcore.AttrStored: gofastcore.StoredFieldCode}})
 }
 
 func (r *reader) attrValue(local string) string {

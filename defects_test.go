@@ -88,3 +88,17 @@ func TestFormTargets(t *testing.T) {
 		t.Errorf("external %+v, want %q", w, want)
 	}
 }
+
+// TestIndexMarks: the entry an index mark in point form adds is a field
+// note after its paragraph, stored as a field code, as go-fast-ooxml and
+// go-fast-rtf give Word's XE and TC fields; a range mark gives nothing.
+func TestIndexMarks(t *testing.T) {
+	data := textDoc(t, "", `<text:p>Apples<text:alphabetical-index-mark text:string-value="Apple" text:key1="Fruit"/> are red.</text:p>`+
+		`<text:p>See <text:toc-mark text:string-value="Index entry" text:outline-level="2"/>here and `+
+		`<text:user-index-mark-start text:id="m1" text:index-name="U"/>there<text:user-index-mark-end text:id="m1"/>.</text:p>`)
+	b := body(t, extract(t, data, nil))
+	check(t, b, "paragraph Apples are red.\nnote Fruit: Apple\nparagraph See here and there.\nnote Index entry")
+	if a := b[1].Attrs; a[gofastcore.AttrNoteType] != gofastcore.NoteField || a[gofastcore.AttrField] != "alphabetical-index-mark" || a[gofastcore.AttrStored] != gofastcore.StoredFieldCode {
+		t.Errorf("attrs %v", a)
+	}
+}
