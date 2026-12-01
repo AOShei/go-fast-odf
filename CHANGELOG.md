@@ -5,6 +5,11 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **README** (O14): the status line says main is on go-fast-core v0.2.0
+  for v0.5.0; sparse regions raise `table.region_split`, not
+  `odf.region_split`; the warnings section describes this round's
+  wording and rules. The speed table and `bench/README.md` are refreshed
+  by the benchmark pass before the release.
 - **OLE objects are unwrapped** (O11, with go-fast-core v0.2.0's
   `oleobject`, as every go-fast library unwraps them): the file an
   object packager wrapped is handed on with its own name, a `Package`
