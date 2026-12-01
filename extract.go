@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
@@ -360,7 +359,6 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	doc.Source = gofastcore.Source{Format: format, MIME: mime, Name: o.Name, Size: size}
 
 	active := res.Active
-	active[odt.ActMacro] += set.Macros + macroModules(pkg.Names())
 	active[odt.ActEvents] += set.Events
 	if msg := gofastcore.ActiveContentMessage(active.Items()); msg != "" {
 		warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
@@ -482,30 +480,6 @@ func wrap(err error) error {
 		shared = gofastcore.ErrPasswordRequired
 	}
 	return fmt.Errorf("gofastodf: %s: %w", clean.Label(err.Error()), shared)
-}
-
-// macroModules counts the modules of macros a package holds: those of its
-// Basic libraries (Basic/<library>/<module>.xml; script-lc.xml and
-// script-lb.xml only list them), and the files of scripts in other
-// languages (Scripts/<language>/..., but parcel-descriptor.xml, which
-// describes them).
-func macroModules(names []string) int {
-	n := 0
-	for _, name := range names {
-		base := path.Base(name)
-		switch {
-		case strings.HasSuffix(name, "/"):
-		case strings.HasPrefix(name, "Basic/"):
-			if base != "script-lc.xml" && base != "script-lb.xml" && strings.Count(name, "/") >= 2 {
-				n++
-			}
-		case strings.HasPrefix(name, "Scripts/"):
-			if base != "parcel-descriptor.xml" {
-				n++
-			}
-		}
-	}
-	return n
 }
 
 // controlsMessage says that n control characters were removed, from the

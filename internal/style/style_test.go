@@ -416,8 +416,8 @@ func TestLayersAndScripts(t *testing.T) {
 	}
 	// An empty office:scripts, or one whose script holds no module,
 	// holds nothing to run.
-	if set.Macros != 2 || set.Events != 1 {
-		t.Errorf("Macros %d, Events %d, want 2 and 1", set.Macros, set.Events)
+	if len(set.Modules) != 2 || set.Events != 1 {
+		t.Errorf("Modules %+v, Events %d, want 2 and 1", set.Modules, set.Events)
 	}
 }
 

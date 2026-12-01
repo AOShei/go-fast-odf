@@ -18,6 +18,7 @@ const maxRepeat = 1 << 20
 
 type cellIn struct {
 	text             string
+	href             string // where the cell links to, with Options.Spans: its first link
 	hidden           gofastcore.Display
 	repeat           int
 	colSpan, rowSpan int
@@ -161,8 +162,18 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 		inner := ctxt{hidden: c.hidden}
 		var content []gofastcore.Block
 		r.blocks(inner, &content)
-		text, _, hid, rest := r.flatten(content, false)
+		text, spans, hid, rest := r.flatten(content, false)
 		cell.text, cell.hidden = text, hid
+		if r.opts.Spans {
+			// Where the cell links to (Table.Cells), as a sheet's cell
+			// says it: its first link.
+			for _, sp := range spans {
+				if sp.Href != "" {
+					cell.href = sp.Href
+					break
+				}
+			}
+		}
 		t.after = append(t.after, rest...)
 		if text != "" {
 			hasText = true
@@ -222,10 +233,15 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 			need := gofastcore.CellCost * width
 			col := 0
 			at := len(tb.Rows)
+			details := len(tb.Cells)
 			for _, cell := range row.cells {
 				for k := 0; k < cell.repeat && col < width; k++ {
 					cells[col] = cell.text
 					need += len(cell.text)
+					if cell.href != "" {
+						tb.Cells = append(tb.Cells, gofastcore.CellDetail{Row: at, Col: col, Href: cell.href})
+						need += len(cell.href)
+					}
 					if cell.hidden != 0 {
 						tb.Display = append(tb.Display, gofastcore.DisplayCells{Row: at, Col: col, RowSpan: 1, ColSpan: 1, Display: cell.hidden})
 						hiddenAll |= cell.hidden
@@ -247,6 +263,7 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 					}
 				}
 				tb.Display = kept
+				tb.Cells = tb.Cells[:details]
 				break
 			}
 			r.cells += int64(width)

@@ -615,7 +615,19 @@ func (r *reader) readForms() {
 		}
 		local := string(s.Local())
 		switch local {
-		case "form", "properties", "property", "list-property", "list-value", "connection-resource":
+		case "form", "connection-resource":
+			// Where a form sends its data, and the database it reads: each
+			// a place that refers outside, as go-fast-html counts a form's
+			// action.
+			if r.attr(ns.XLink, "href") != "" {
+				if local == "form" {
+					r.external[RefForm]++
+				} else {
+					r.external[RefDataSource]++
+				}
+			}
+			continue
+		case "properties", "property", "list-property", "list-value":
 			continue
 		case "option", "item":
 			if cur != nil && len(cur.options) >= maxOptions {

@@ -9,6 +9,7 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/num"
+	"github.com/AOShei/go-fast-odf/internal/odpkg"
 	"github.com/AOShei/go-fast-odf/internal/style"
 )
 
@@ -179,6 +180,15 @@ func (r *reader) inline(p *para, ru run, depth int) {
 			// An event handler outside office:event-listeners.
 			r.act(ActEvents)
 			s.Skip()
+		case ns.Presentation:
+			// The header, footer and date a drawn page names
+			// (presentation:header and the others).
+			if f := presentationField(local); f >= 0 && r.page != nil {
+				r.field(p, &ru, f)
+				s.Skip()
+				continue
+			}
+			r.inline(p, ru, s.Depth())
 		default:
 			r.inline(p, ru, s.Depth())
 		}
@@ -267,13 +277,36 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		r.dropDown(p, ru)
 	case "ruby":
 		r.ruby(p, ru)
+	case "script":
+		r.script()
+	case "page-number", "page-count":
+		// On a drawn page, its number and the number of pages, as the
+		// page shows them; in a text, what the file saved.
+		f := fieldNumber
+		if local == "page-count" {
+			f = fieldCount
+		}
+		if r.page != nil && (f == fieldNumber || r.page.template) {
+			r.field(p, &ru, f)
+			s.Skip()
+			return
+		}
+		r.inline(p, ru, s.Depth())
 	case "execute-macro":
 		r.act(ActMacroField)
 		r.inline(p, ru, s.Depth())
-	case "soft-page-break", "bookmark", "bookmark-start", "bookmark-end", "reference-mark",
+	case "bookmark", "bookmark-start":
+		if p.t.Empty() && p.bookmark == "" {
+			p.bookmark = r.attr(ns.Text, "name")
+		}
+		s.Skip()
+	case "alphabetical-index-mark", "toc-mark", "user-index-mark":
+		r.indexMark(p, local)
+		s.Skip()
+	case "soft-page-break", "bookmark-end", "reference-mark",
 		"reference-mark-start", "reference-mark-end", "change-start", "change-end",
-		"toc-mark", "toc-mark-start", "toc-mark-end", "alphabetical-index-mark",
-		"alphabetical-index-mark-start", "alphabetical-index-mark-end", "user-index-mark",
+		"toc-mark-start", "toc-mark-end",
+		"alphabetical-index-mark-start", "alphabetical-index-mark-end",
 		"user-index-mark-start", "user-index-mark-end", "bibliography-mark-end":
 		s.Skip()
 	case "p", "h":
@@ -288,6 +321,88 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		// value as their content.
 		r.inline(p, ru, s.Depth())
 	}
+}
+
+// script reads text:script, whose Start is current: a script the text
+// holds, which is never part of the text. Its code is active content,
+// read as data into the stored part (a code block, stored=macro, its
+// language as script:language gives it), as go-fast-html stores a
+// script's. A script whose code is in another file (xlink:href) is
+// active content and, outside the package, an outside reference
+// ("a script", as go-fast-html names it).
+func (r *reader) script() {
+	s := &r.s
+	href := r.attr(ns.XLink, "href")
+	lang := r.attr(ns.Script, "language")
+	code, removed := clean.String(s.AppendText(nil), clean.Verbatim)
+	r.removed += removed
+	code = strings.Trim(code, "\r\n")
+	if href != "" && odpkg.IsExternal(href) {
+		r.external[RefScript]++
+	}
+	switch {
+	case strings.TrimSpace(code) != "":
+		r.act(ActScript)
+		b := gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro}}
+		if lang = r.label(lang); lang != "" {
+			b.Attrs[gofastcore.AttrLanguage] = lang
+		}
+		r.emit(&r.userVars, b)
+	case href != "":
+		r.act(ActLinkedScript)
+	}
+}
+
+// presentationField is the field of presentation:header, footer or
+// date-time, or -1.
+func presentationField(local string) int {
+	switch local {
+	case "header":
+		return fieldHeader
+	case "footer":
+		return fieldFooter
+	case "date-time":
+		return fieldDateTime
+	}
+	return -1
+}
+
+// field writes what a field of the drawn page being read shows, or on a
+// master page the mark that stands for it.
+func (r *reader) field(p *para, ru *run, f int) {
+	v := r.page.fields[f]
+	switch {
+	case v == "":
+	case r.page.template:
+		r.literal(p, ru, v)
+	default:
+		r.text(p, ru, []byte(v))
+	}
+}
+
+// indexMark reads an index mark in point form (text:alphabetical-index-mark,
+// text:toc-mark, text:user-index-mark), whose Start is current: the entry
+// it adds to an index, which the text does not show, is a note of type
+// field after the paragraph, stored data (stored=field_code), as
+// go-fast-ooxml and go-fast-rtf give Word's XE and TC fields. The keys of
+// an alphabetical index entry come first, each followed by a colon, as
+// XE writes them ("Fruit: Apple"). A mark in range form marks text the
+// paragraph shows, and gives nothing more.
+func (r *reader) indexMark(p *para, local string) {
+	entry := r.attrValue("string-value")
+	if entry == "" {
+		return
+	}
+	if local == "alphabetical-index-mark" {
+		for _, key := range []string{r.attrValue("key2"), r.attrValue("key1")} {
+			if key != "" {
+				entry = key + ": " + entry
+			}
+		}
+	}
+	r.emit(&p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: entry,
+		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteField, gofastcore.AttrField: local,
+			gofastcore.AttrStored: gofastcore.StoredFieldCode}})
 }
 
 func (r *reader) attrValue(local string) string {

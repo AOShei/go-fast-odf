@@ -11,10 +11,12 @@
 package style
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/num"
@@ -65,10 +67,27 @@ type Style struct {
 	listStyle string
 	hasList   bool
 	master    string
-	boxHidden Tri // On: the sheet or slide is hidden
-	noBgObj   Tri // On: the slide does not show its master's objects
+	boxHidden Tri        // On: the sheet or slide is hidden
+	noBgObj   Tri        // On: the slide does not show its master's objects
+	hf        [NumHF]Tri // Off: the page does not show its header, footer, date or number
 	name      string
+	kind      Kind // what the name declares, once kindRead
+	kindRead  bool
 }
+
+// The header and footer fields of a slide, a drawing's page or a notes
+// page that its drawing-page style switches on or off
+// (presentation:display-header and the others).
+const (
+	HFHeader = iota
+	HFFooter
+	HFDateTime
+	HFPageNumber
+	NumHF
+)
+
+// hfAttrs are the drawing-page properties that switch them.
+var hfAttrs = [NumHF]string{"display-header", "display-footer", "display-date-time", "display-page-number"}
 
 // Resolved is a style with everything it inherits applied.
 type Resolved struct {
@@ -94,9 +113,82 @@ type Resolved struct {
 	// does not show the objects of its master page
 	// (presentation:background-objects-visible="false").
 	NoMasterObjects bool
+	// HFOff says, for each of the header, footer, date and page number
+	// (HFHeader and the others), that a drawing-page style declares its
+	// page does not show it (presentation:display-footer="false" and the
+	// others).
+	HFOff [NumHF]bool
 	// HorizontalLine says the style is, or inherits from, LibreOffice's
 	// "Horizontal Line" paragraph style.
 	HorizontalLine bool
+	// Kind is what the name of the style, or of the nearest style it
+	// inherits from whose name declares one, declares (go-fast-core's
+	// KindOfStyle: Title, Subtitle, Quotations, Preformatted Text and the
+	// others), as a number (StyleKind gives it): a Resolved is copied
+	// with every run of text, and is kept small.
+	Kind Kind
+}
+
+// Kind is what a paragraph style's name declares, by number: 0 nothing.
+type Kind uint8
+
+// The kinds a name declares, as core's KindOfStyle gives them.
+const (
+	KindNone Kind = iota
+	KindTitle
+	KindSubtitle
+	KindQuote
+	KindCode
+	KindBreak
+	KindHeading // heading of level 1; KindHeading+n-1 of level n, to 10
+)
+
+// kindOfStyle returns the number of what core's KindOfStyle says a name
+// declares.
+func kindOfStyle(name string) Kind {
+	// Every name the table has is four letters or more, its second a
+	// letter: the automatic styles ("P1", "P123") are none of them.
+	if len(name) < len("code") || (name[1]|0x20 < 'a' || name[1]|0x20 > 'z') {
+		return KindNone
+	}
+	k, ok := gofastcore.KindOfStyle(name)
+	switch {
+	case !ok:
+		return KindNone
+	case k.Style == gofastcore.StyleTitle:
+		return KindTitle
+	case k.Style == gofastcore.StyleSubtitle:
+		return KindSubtitle
+	case k.Kind == gofastcore.KindQuote:
+		return KindQuote
+	case k.Kind == gofastcore.KindCode:
+		return KindCode
+	case k.Kind == gofastcore.KindThematicBreak:
+		return KindBreak
+	case k.Kind == gofastcore.KindHeading && k.Level >= 1 && k.Level <= 10:
+		return KindHeading + Kind(k.Level-1)
+	}
+	return KindNone
+}
+
+// StyleKind returns what the kind is, as core's KindOfStyle gives it, and
+// false for none.
+func (k Kind) StyleKind() (gofastcore.StyleKind, bool) {
+	switch {
+	case k == KindTitle:
+		return gofastcore.StyleKind{Kind: gofastcore.KindHeading, Level: 1, Style: gofastcore.StyleTitle}, true
+	case k == KindSubtitle:
+		return gofastcore.StyleKind{Kind: gofastcore.KindHeading, Level: 2, Style: gofastcore.StyleSubtitle}, true
+	case k == KindQuote:
+		return gofastcore.StyleKind{Kind: gofastcore.KindQuote, Level: 1}, true
+	case k == KindCode:
+		return gofastcore.StyleKind{Kind: gofastcore.KindCode}, true
+	case k == KindBreak:
+		return gofastcore.StyleKind{Kind: gofastcore.KindThematicBreak}, true
+	case k >= KindHeading && k < KindHeading+10:
+		return gofastcore.StyleKind{Kind: gofastcore.KindHeading, Level: uint8(k-KindHeading) + 1}, true
+	}
+	return gofastcore.StyleKind{}, false
 }
 
 // Scope says which automatic styles apply: those of content.xml or those
@@ -152,13 +244,20 @@ type Set struct {
 	// hiddenLayers are the drawing layers that are not displayed.
 	hiddenLayers map[string]bool
 	cache        map[cacheKey]Resolved
-	count        int
-	Truncated    bool // more styles than MaxStyles; the rest were left out
-	Damaged      bool // a stream's styles could not be read to their end
-	// Macros and Events count the modules of macros and the event
-	// handlers that office:scripts and office:event-listeners hold, in
-	// styles.xml and before the body of content.xml (CountActive).
-	Macros, Events int
+	// layouts are the page sizes of the page layouts, in points, and
+	// masters the page layouts of the master pages and of their notes
+	// masters.
+	layouts   map[string][2]float64
+	masters   map[string][2]string
+	count     int
+	Truncated bool // more styles than MaxStyles; the rest were left out
+	Damaged   bool // a stream's styles could not be read to their end
+	// Modules are the modules of macros, and Events counts the event
+	// handlers, that office:scripts and office:event-listeners hold, in
+	// styles.xml and before the body of content.xml (ReadActive).
+	Modules []Module
+	Events  int
+	flat    bool // the styles were read from a flat file
 
 	// The styles and list styles are made in slabs, kept with the set when
 	// it is reused (see Get). A slab is never grown in place, so that a
@@ -225,7 +324,7 @@ func Get() *Set {
 // Release empties the set and makes it free for Get. Nothing may use the
 // set, or anything it returned by pointer (a *ListStyle), after.
 func (set *Set) Release() {
-	if set.count > maxPooled || len(set.cache) > maxPooled || len(set.hiddenLayers) > maxPooled {
+	if set.count > maxPooled || len(set.cache) > maxPooled || len(set.hiddenLayers) > maxPooled || len(set.layouts) > maxPooled || len(set.masters) > maxPooled {
 		return
 	}
 	clear(set.common.styles)
@@ -237,9 +336,11 @@ func (set *Set) Release() {
 	clear(set.defaults)
 	clear(set.hiddenLayers)
 	clear(set.cache)
+	clear(set.layouts)
+	clear(set.masters)
 	set.outline = nil
 	set.count = 0
-	set.Truncated, set.Damaged, set.Macros, set.Events = false, false, 0, 0
+	set.Truncated, set.Damaged, set.Modules, set.Events, set.flat = false, false, nil, 0, false
 	set.styles.reset()
 	set.lists.reset()
 	set.chainBuf = set.chainBuf[:0]
@@ -255,7 +356,50 @@ func New() *Set {
 
 		hiddenLayers: map[string]bool{},
 		cache:        map[cacheKey]Resolved{},
+		layouts:      map[string][2]float64{},
+		masters:      map[string][2]string{},
 	}
+}
+
+// readMaster reads the page layouts a style:master-page, whose Start is
+// current, and its notes master (presentation:notes) name, and reads past
+// it.
+func (set *Set) readMaster(s *xmlscan.Scanner) {
+	name := string(attr(s, ns.Style, "name"))
+	m := [2]string{string(attr(s, ns.Style, "page-layout-name"))}
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k == xmlscan.Start && s.Depth() == depth+1 && s.Space() == ns.Presentation && string(s.Local()) == "notes" {
+			m[1] = string(attr(s, ns.Style, "page-layout-name"))
+		}
+		if k == xmlscan.Start {
+			s.Skip()
+		}
+	}
+	if _, ok := set.masters[name]; !ok && len(set.masters) < MaxStyles {
+		set.masters[name] = m
+	}
+}
+
+// PageSize returns the size in points of the pages of a master page (a
+// slide, a drawing's page), or with notes of its notes pages, as its page
+// layout gives it (fo:page-width, fo:page-height); ok is false where the
+// file does not say.
+func (set *Set) PageSize(master string, notes bool) (w, h float64, ok bool) {
+	m, found := set.masters[master]
+	if !found {
+		return 0, 0, false
+	}
+	i := 0
+	if notes {
+		i = 1
+	}
+	size, ok := set.layouts[m[i]]
+	return size[0], size[1], ok
 }
 
 // ReadStyles reads styles.xml. A package without one has only the styles
@@ -273,6 +417,7 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 	}
 	defer c.Close()
 	defer pkg.NoteCuts("styles.xml", &s.Stats)
+	set.flat = pkg.Flat()
 	return set.Read(&s, Styles)
 }
 
@@ -281,6 +426,7 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 	var cur *Style
 	var list *ListStyle
+	var layout string // the style:page-layout being read
 	where := &set.common
 	for {
 		k := s.Next()
@@ -312,8 +458,15 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 			case "body":
 				return nil // the styles come before the body
 			case "scripts", "event-listeners":
-				m, e := CountActive(s)
-				set.Macros += m
+				if sc == Styles && set.flat {
+					// A flat file is one document, read for its styles
+					// and again for its content: what it holds is
+					// counted once, with the content.
+					s.Skip()
+					continue
+				}
+				m, e := ReadActive(s, set.Modules)
+				set.Modules = m
 				set.Events += e
 			case "automatic-styles":
 				where = &set.auto[sc]
@@ -374,9 +527,30 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 							cur.boxHidden = On
 						}
 					}
+					if local == "drawing-page-properties" {
+						for i, a := range hfAttrs {
+							if v, ok := s.Attr(ns.Presentation, a); ok {
+								cur.hf[i] = On
+								if string(v) == "false" {
+									cur.hf[i] = Off
+								}
+							}
+						}
+					}
+				}
+			case "page-layout":
+				layout = string(attr(s, ns.Style, "name"))
+			case "page-layout-properties":
+				w, okw := Length(string(attr(s, ns.FO, "page-width")))
+				h, okh := Length(string(attr(s, ns.FO, "page-height")))
+				if layout != "" && okw && okh && w > 0 && h > 0 && len(set.layouts) < MaxStyles {
+					set.layouts[layout] = [2]float64{w, h}
 				}
 			case "master-page":
-				s.Skip() // the content of a master page is read by the body reader
+				// The content of a master page is read by the body reader;
+				// here only the page layouts of the master and of its notes
+				// master.
+				set.readMaster(s)
 			}
 		case ns.Draw:
 			if local == "layer" && len(set.hiddenLayers) < MaxStyles {
@@ -434,13 +608,32 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 	}
 }
 
-// CountActive reads past the current element (office:scripts,
-// office:event-listeners) and counts the active content it holds: the
-// modules of macros (ooo:module in a flat file, whose libraries are
-// written there, and a library linked from another file) and the event
-// handlers (script:event-listener, presentation:event-listener), one
-// each.
-func CountActive(s *xmlscan.Scanner) (modules, events int) {
+// Module is a module of macros: in a flat file, an ooo:module of a
+// library office:scripts holds, with its code (ooo:source-code); a
+// library linked from another file (ooo:library-linked) is one with
+// Linked set and no code.
+type Module struct {
+	Library, Name, Language, Code string
+	Linked                        bool
+	// Cut says the code was cut at MaxCode.
+	Cut bool
+}
+
+// MaxCode bounds the code of one module of macros kept.
+const MaxCode = 16 << 20
+
+// maxModules bounds the modules of macros kept.
+const maxModules = 1 << 12
+
+// ReadActive reads past the current element (office:scripts,
+// office:event-listeners) and returns the active content it holds: the
+// modules of macros, appended to modules (ooo:module in a flat file,
+// whose libraries are written there, and a library linked from another
+// file), and the number of event handlers (script:event-listener,
+// presentation:event-listener).
+func ReadActive(s *xmlscan.Scanner, modules []Module) ([]Module, int) {
+	events := 0
+	library, language := "", ""
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -453,10 +646,42 @@ func CountActive(s *xmlscan.Scanner) (modules, events int) {
 		switch string(s.Local()) {
 		case "event-listener":
 			events++
-		case "module", "library-linked":
-			modules++
+		case "script":
+			language = anyAttr(s, "language")
+		case "library-embedded":
+			library = anyAttr(s, "name")
+		case "library-linked":
+			if len(modules) < maxModules {
+				modules = append(modules, Module{Name: anyAttr(s, "name"), Language: language, Linked: true})
+			}
+		case "module":
+			m := Module{Library: library, Name: anyAttr(s, "name"), Language: language}
+			mdepth := s.Depth()
+			for {
+				k := s.Next()
+				if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < mdepth {
+					break
+				}
+				if k == xmlscan.Start && string(s.Local()) == "source-code" {
+					code := s.AppendText(nil)
+					if len(code) > MaxCode {
+						code, m.Cut = code[:MaxCode], true
+					}
+					m.Code = string(code)
+				}
+			}
+			if len(modules) < maxModules {
+				modules = append(modules, m)
+			}
 		}
 	}
+}
+
+// anyAttr is the value of the attribute of the local name in any
+// namespace.
+func anyAttr(s *xmlscan.Scanner, local string) string {
+	v, _ := s.AttrAny(local)
+	return string(v)
 }
 
 func attr(s *xmlscan.Scanner, space xmlscan.Space, local string) []byte {
@@ -563,8 +788,18 @@ func percent(v string) (float64, bool) {
 }
 
 // Length converts a length ("12pt", "0.5cm", "3mm", "1in", "16px", "1pc")
-// to points.
+// to points. A length is not negative.
 func Length(v string) (float64, bool) {
+	f, ok := Coordinate(v)
+	if !ok || f < 0 {
+		return 0, false
+	}
+	return f, true
+}
+
+// Coordinate converts a coordinate ("-0.5cm", "12pt") to points, as Length
+// does, a negative one too: a shape may start left of or above its page.
+func Coordinate(v string) (float64, bool) {
 	v = strings.TrimSpace(v)
 	units := []struct {
 		suffix string
@@ -573,7 +808,7 @@ func Length(v string) (float64, bool) {
 	for _, u := range units {
 		if strings.HasSuffix(v, u.suffix) {
 			f, err := strconv.ParseFloat(strings.TrimSpace(v[:len(v)-len(u.suffix)]), 64)
-			if err != nil || f != f || f < 0 {
+			if err != nil || f != f || math.IsInf(f, 0) {
 				return 0, false
 			}
 			return f * u.pt, true
@@ -657,6 +892,10 @@ func (set *Set) resolve(sc Scope, family, name string, r Resolved) Resolved {
 	for i := len(chain) - 1; i >= 0; i-- {
 		apply(&r, chain[i])
 	}
+	if family == "paragraph" {
+		r.Kind = set.kindOf(sc, name)
+		r.HorizontalLine = r.Kind == KindBreak
+	}
 	if len(set.cache) < MaxStyles {
 		set.cache[k] = r
 	}
@@ -701,15 +940,55 @@ func apply(r *Resolved, st *Style) {
 	if st.master != "" {
 		r.Master = st.master
 	}
-	if st.family == "paragraph" && (st.name == "Horizontal_20_Line" || st.name == "Horizontal Line") {
-		r.HorizontalLine = true
-	}
+
 	if st.boxHidden != Unset {
 		r.BoxHidden = st.boxHidden == On
 	}
 	if st.noBgObj != Unset {
 		r.NoMasterObjects = st.noBgObj == On
 	}
+	for i, v := range st.hf {
+		if v != Unset {
+			r.HFOff[i] = v == Off
+		}
+	}
+}
+
+// kindOf returns what the name of a paragraph style declares (core's
+// KindOfStyle), or the name of the nearest style it inherits from that
+// declares something: the name of a parent counts even when the file
+// does not define that style, as files that name LibreOffice's built-in
+// "Title" without writing it do.
+func (set *Set) kindOf(sc Scope, name string) Kind {
+	// What a style and its ancestors declare is worked out once for the
+	// style (kindRead), and kept for the styles that inherit from it.
+	var walked [maxChain]*Style
+	n := 0
+	k := KindNone
+	for ; name != "" && n < maxChain; n++ {
+		st := set.lookup(sc, "paragraph", name)
+		if st == nil {
+			k = kindOfStyle(name)
+			break
+		}
+		if st.kindRead {
+			k = st.kind
+			break
+		}
+		if own := kindOfStyle(name); own != KindNone {
+			st.kind, st.kindRead = own, true
+			k = own
+			break
+		}
+		walked[n] = st
+		name = st.parent
+	}
+	for _, st := range walked[:n] {
+		if st != nil {
+			st.kind, st.kindRead = k, true
+		}
+	}
+	return k
 }
 
 // List returns the list style of the given name.

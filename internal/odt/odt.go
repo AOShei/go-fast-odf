@@ -114,10 +114,12 @@ type reader struct {
 	// pages: the body is office:drawing, whose draw:page elements are
 	// pages, not slides.
 	pages bool
-	// groupAt, while a group with no position of its own is read on a
-	// slide or page, takes the position of the first shape in it that
-	// has one.
-	groupAt *groupPos
+	// page, while a slide, a drawing's page, a master page or a notes
+	// page is read, is that page: its size, and the values of its fields.
+	page *pageInfo
+	// decls are a presentation's header, footer and date declarations,
+	// by name (fieldHeader, fieldFooter, fieldDateTime).
+	decls [3]map[string]string
 
 	deletions map[string]*deletion
 	usedDel   map[string]bool
@@ -130,6 +132,7 @@ type reader struct {
 
 	external    Refs
 	acts        Actives
+	bodyModules []style.Module      // modules of macros an office:scripts in the body holds
 	unread      []gofastcore.Unread // content not read, by kind, in the order met
 	validations map[string]validation
 	dbRanges    []dbRange // database ranges with a header row
@@ -214,9 +217,10 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	r.unplacedControls()
+	r.macros(append(set.Modules, r.bodyModules...))
 	// Said with those removed from the metadata, in one warning.
 	res.Removed = r.removed
-	r.unplacedControls()
 	// What the metadata and manifest lost, with what the body lost that
 	// belongs to no part: one warning per bound.
 	r.lost(capMetaValue, cfg.Lost.MetaValues)
@@ -405,7 +409,7 @@ func (r *reader) attr(space xmlscan.Space, local string) string {
 
 // skipped are elements at block level that hold no content to read here.
 var skipped = map[string]bool{
-	"sequence-decls": true, "variable-decls": true, "dde-connection-decls": true,
+	"sequence-decls": true, "variable-decls": true,
 	"soft-page-break": true, "bookmark": true, "bookmark-start": true, "bookmark-end": true,
 	"alphabetical-index-auto-mark-file": true, "change-start": true, "change-end": true,
 }
@@ -442,6 +446,8 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 				r.trackedChanges()
 			case local == "user-field-decls":
 				r.userFields()
+			case local == "dde-connection-decls":
+				r.ddeDecls()
 			case local == "change":
 				r.useDeletion(r.attr(ns.Text, "change-id"), dst)
 			case skipped[local], strings.HasSuffix(local, "-source"):
@@ -465,6 +471,9 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 				r.readForms()
 			case "event-listeners", "scripts":
 				r.countActive()
+			case "dde-source":
+				r.act(ActDDE)
+				s.Skip()
 			case "annotation":
 				r.annotation(c, dst)
 			default:
@@ -504,7 +513,13 @@ func (r *reader) section(c ctxt, dst *[]gofastcore.Block) {
 			continue
 		}
 		if s.Space() == ns.Text && (string(s.Local()) == "section-source" || string(s.Local()) == "dde-source") {
-			if href := r.attr(ns.XLink, "href"); href != "" || string(s.Local()) == "dde-source" {
+			switch {
+			case string(s.Local()) == "dde-source":
+				// A section that takes its content from another program
+				// by DDE: active content, as a DDE field is in the Word
+				// libraries (core's fieldcode), not an outside reference.
+				r.act(ActDDE)
+			case r.attr(ns.XLink, "href") != "":
 				r.external[RefSection]++
 			}
 			s.Skip()
@@ -555,6 +570,25 @@ func (r *reader) customProperties(props []meta.Property) {
 		if !r.budget.Take(len(p.Name)) || !r.emit(&r.userVars, b) {
 			r.stop(textCut)
 			return
+		}
+	}
+}
+
+// ddeDecls reads text:dde-connection-decls: each connection to another
+// program by DDE (text:dde-connection-decl), which text:dde-connection
+// fields show the data of, is active content, as a DDE field is in the
+// Word libraries (core's fieldcode). The fields show the data last
+// received, as their text.
+func (r *reader) ddeDecls() {
+	s := &r.s
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k == xmlscan.Start && s.Space() == ns.Text && string(s.Local()) == "dde-connection-decl" {
+			r.act(ActDDE)
 		}
 	}
 }
@@ -621,7 +655,11 @@ type para struct {
 	hasMarker bool
 	markerCut bool               // the producer's label was cut at the length of a label
 	hidden    gofastcore.Display // the paragraph is hidden (text:hidden-paragraph)
-	cut       bool
+	// bookmark is the name of the bookmark that starts the paragraph
+	// (text:bookmark or text:bookmark-start before any text), its
+	// anchor when it has no xml:id.
+	bookmark string
+	cut      bool
 	// drawn holds the ranges of after that drawings anchored in the
 	// paragraph added (pictures, text boxes): what hides the paragraph
 	// hides them.
@@ -671,6 +709,11 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 	r.cur = p
 	r.inline(p, run{eff: ps}, s.Depth())
 	r.cur, r.held = outer, held
+	if anchor == "" && p.bookmark != "" {
+		// The bookmark that starts the paragraph names it, as go-fast-rtf
+		// and go-fast-msbin anchor a paragraph.
+		anchor = cutLabel(p.bookmark, &cuts)
+	}
 
 	written := p.t.Len()
 	text, spans, display := p.t.Finish()
@@ -719,6 +762,10 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 		b.Kind = gofastcore.KindListItem
 		b.Level = uint8(min(c.list.depth, 255))
 		b.Ordered = c.list.ordered()
+	case ps.Kind != style.KindNone && ps.Kind != style.KindBreak:
+		if k, ok := ps.Kind.StyleKind(); ok {
+			styleKind(&b, k)
+		}
 	}
 	if !heading {
 		r.thematicBreak(ps, b.Text == "" && len(p.after) == 0, dst)
@@ -770,6 +817,26 @@ func (r *reader) freePara(p *para) {
 	p.t.Flags = clean.Ligatures
 	*p = para{t: p.t, after: p.after[:0], drawn: p.drawn[:0]}
 	r.freeParas = append(r.freeParas, p)
+}
+
+// styleKind gives a paragraph the kind its paragraph style declares by
+// its name, as go-fast-core's KindOfStyle reads it for every library:
+// Title a heading of level 1 with Attrs["style"] "title", Subtitle one
+// of level 2 with "subtitle", Quotations and the like a quote, Preformatted
+// Text and the like code. A heading style ("Heading 1") on a text:p
+// declares nothing: OpenDocument writes a heading as text:h, and
+// LibreOffice writes a paragraph of a heading style as text:p only once
+// its outline level is taken away.
+func styleKind(b *gofastcore.Block, k gofastcore.StyleKind) {
+	switch {
+	case k.Kind == gofastcore.KindHeading && k.Style != "":
+		b.Kind, b.Level = gofastcore.KindHeading, k.Level
+		b.Attrs = map[string]string{gofastcore.AttrStyle: k.Style}
+	case k.Kind == gofastcore.KindQuote:
+		b.Kind, b.Level = gofastcore.KindQuote, max(k.Level, 1)
+	case k.Kind == gofastcore.KindCode:
+		b.Kind = gofastcore.KindCode
+	}
 }
 
 // thematicBreak emits a break where the file declares one. ODF has no

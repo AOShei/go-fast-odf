@@ -5,6 +5,141 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A cell of a value type core does not name gives no value detail**:
+  with `Options.Cells`, a sheet's cell whose `office:value-type` is not
+  one of OpenDocument's (`float`, `percentage`, `currency`, `date`,
+  `time`, `boolean`, `string`) gave its `office:value` with no type, which
+  `Validate` rejects. Found by fuzzing (`FuzzSheet`); the input is kept
+  as a seed. No file of the corpus or the bench sets has one.
+- **Macros are read into the stored part**, as go-fast-ooxml reads a VBA
+  project's: the code of each module of a Basic library
+  (`Basic/<library>/<module>.xml`, and a flat file's `ooo:module`), a
+  `code` block, `stored=macro`, with its `name`, `language` and
+  `Attrs["library"]`; `input.active_content` says the macro modules were
+  read as text into the stored part. Files under `Scripts/` (other
+  languages) count as script files and a linked library as a linked
+  macro library, neither read. The macros were counted only, so the
+  warning, at info, spoke of content left out (core: never info). A flat
+  file's `office:scripts`, read twice (for the styles and the content),
+  is counted once. Dev: 5 modules in 5 files; held-out: 4 in 3; bench: 4
+  in 2.
+- **Slides and drawing pages read as go-fast-ooxml reads .pptx slides**
+  (O3, O7, O8, O9; one change, the four share the reading of a page):
+  - **Size and boxes** (O7): a slide or page has `Width` and `Height` in
+    points from its master's page layout, and every block from a shape
+    has `Loc.BBox`, the shape's box in points, from `svg:x/y/width/height`,
+    `draw:transform` (its upright box once turned, scaled, skewed, moved)
+    or a line's two ends; a group has its shapes' box. Notes pages give
+    no boxes (their places are not the slide's).
+  - **Reading order** (O8): the title first, then go-fast-core's `order`
+    by the boxes, as go-fast-ooxml and go-fast-msbin order slides (shapes
+    that start beside each other from the left; a group as one thing,
+    its shapes ordered within; off the slide after on it; no place last).
+    It was the exact `svg:y`, then `svg:x`, and a shape with no place took
+    the place of the one before.
+  - **Footer, date and page number** (O3): the footer, date-time and
+    page-number placeholders of a slide's master are given on each slide
+    as `footer` blocks (a header placeholder as `header`), filled with
+    the footer and fixed date the slide names
+    (`presentation:footer-decl`, `date-time-decl`), its number and the
+    number of slides, read with the slide's own shapes, and `hidden`
+    where the slide's drawing-page style switches them off
+    (`presentation:display-footer="false"` and the others). They were
+    lost: the footer on every slide of a deck, with no warning.
+  - **Subtitle and notes** (O9): a subtitle is a heading of level 2; the
+    speaker notes are a `note` of type `speaker` for each paragraph (they
+    were one note for the whole page, tables flattened into it), a table
+    stays a table; a page-number field shows the slide's number (it gave
+    `<number>`); after the notes, the notes master's header and footer
+    placeholders, filled as the notes page declares and hidden where its
+    style switches them off, and its own text. The notes page's date and
+    page number placeholders are not read, as in go-fast-ooxml.
+  Bench set: all 61 ODP files change: 1,517 slides gain a size and
+  14,843 blocks a box; 1,656 footers (1,318 of them hidden by the slides'
+  switches, mostly page numbers LibreOffice switches off), 157 subtitles.
+  Dev: 87 files (138 slide and page sizes, 561 boxes, 101 footers, 9
+  slides that had no text now have their footer); held-out: 26 files.
+- **A sheet's blocks follow their cells** (O1, core's rules 8 and 9, as
+  go-fast-ooxml orders them): a table at its first cell, a comment at its
+  cell, a drop-down list at the first cell it is for, a drawing at the
+  cell it is anchored to; at one cell a table, then notes, then drawings;
+  a comment or list on a cell of a table follows that table directly, in
+  the order of the table's cells, comments before lists at one cell. All
+  the tables came first, then every comment, then every list. **A
+  drawing anchored to a cell** (a text box, picture or chart that is a
+  child of `table:table-cell`) is blocks of its own at the cell: its text
+  was read into the cell's text, and a chart's title and data became
+  cells. Bench set: 198 ODS files change; 7,614 paragraphs, 12 list items
+  and 69 chart captions come out of cells, which leaves 79 tables that
+  held only them; dev: 3 files (the notes move up to their tables, and
+  one text box leaves its cell); held-out: none.
+- **Cell links in the tables of texts, slides and drawings** (B6): with
+  `Options.Spans`, a cell that holds a link says where it links to (its
+  first link) in `Table.Cells`, as a sheet's cell does and as go-fast-rtf
+  gives a table's; the link was only a span lost in the cell's text.
+  Bench set: 862 cells in 99 ODT files and 23 in 1 ODP file; the corpus:
+  none.
+- **DDE connections are active content** (O5), as a `DDE` field is in
+  the Word libraries (core's `fieldcode`): each `text:dde-connection-decl`,
+  a section's `text:dde-source` and a sheet's `table:dde-link` or
+  `office:dde-source` ("1 DDE connection, which asks another program for
+  data"). They were not reported, but a section's `text:dde-source`,
+  which counted as a linked section in `input.external_reference` and no
+  longer does. The data last received stays the text. No file of the
+  corpus or the bench sets has one.
+- **A script is not text** (O4): the code of a `text:script` was read
+  into its paragraph ("Before alert('x'); after.") and not counted. It is
+  now a `code` block of the stored part, `stored=macro`, `language` its
+  `script:language`, as go-fast-html stores a script, and counts in
+  `input.active_content` (read as text into the stored part); a script in
+  another file counts there as a linked script and, outside the package,
+  in `input.external_reference` ("a script"). No file of the corpus or
+  the bench sets has one.
+- **Index marks keep their entries** (O13): the entry an index mark in
+  point form adds (`text:alphabetical-index-mark`, `text:toc-mark`,
+  `text:user-index-mark`, its `text:string-value` after an alphabetical
+  entry's keys) is a `note` of type `field` after its paragraph, stored as
+  a field code, as go-fast-ooxml and go-fast-rtf give Word's `XE` and `TC`
+  fields. It was left out. No file of the corpus or the bench sets has
+  one.
+- **Form targets are outside references** (O12): where a form sends its
+  data (`form:form`'s `xlink:href`) and the database it reads
+  (`form:connection-resource`) count in `input.external_reference`
+  ("a form target", "a data source"), as go-fast-html counts a form's
+  `action`. No file of the corpus or the bench sets has either.
+- **A paragraph is anchored by the bookmark that starts it** (O10):
+  without an `xml:id` (which LibreOffice rarely writes), `Loc.Anchor` is
+  the name of a `text:bookmark` or `text:bookmark-start` before any of the
+  paragraph's or heading's text, as go-fast-rtf and go-fast-msbin anchor
+  one. Bench set: 1,608 anchors in 255 ODT files (none had one); dev: 13
+  in 3 files; held-out: 4 in 3 files.
+- **Cost of reading style kinds** (with O6): what a paragraph style's
+  name declares is worked out once for each style and the styles that
+  inherit from it, automatic styles ("P12") are passed over, and the
+  resolved style keeps it as a number. O6 as first written made the
+  bench ODT files take 2.5% more instructions; with this, the round's
+  features cost 1.5% there (28.2 to 28.6 billion). Output identical.
+- **Paragraph styles that declare a kind** (O6, go-fast-core's
+  `KindOfStyle`, the one table go-fast-ooxml, go-fast-msbin and
+  go-fast-rtf read): a `text:p` in `Title` is a heading of level 1 with
+  `Attrs["style"]` `title`, in `Subtitle` one of level 2 with `subtitle`,
+  in `Quotations` (and Quote, Intense Quote, Block Text) a `quote`, in
+  `Preformatted Text` (and Source Code, Plain Text and the others) a
+  `code` block, through `style:parent-style-name`, also when the file
+  names a parent it does not define. "Horizontal Line" is read by the
+  same table (case and escapes as core reads them). They were plain
+  paragraphs. Bench set: 56 ODT files, 43 headings, 50 quotes and 206
+  code blocks (19 files use Preformatted Text, mostly for prose converted
+  from text or HTML: a named style is a declaration); dev: 1 heading;
+  held-out: 1 file, 57 quotes.
+- **A table in a header or footer is one `header` or `footer` block**
+  (O2, core's rule for authors 6), its rows as lines of tab-separated
+  cells, as go-fast-ooxml and go-fast-msbin give one; it was a `table`
+  block, not furniture, which the renderers showed. One that a switched
+  off header or footer holds is hidden with it, and one repeated in two
+  master pages is given once, as paragraphs are. Bench set: 51 tables in
+  37 ODT files become 45 blocks (6 were repeats); dev: none; held-out: 1
+  file.
 - **README** (O14): the status line says main is on go-fast-core v0.2.0
   for v0.5.0; sparse regions raise `table.region_split`, not
   `odf.region_split`; the warnings section describes this round's

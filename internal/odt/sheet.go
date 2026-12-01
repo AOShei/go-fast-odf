@@ -71,9 +71,12 @@ type dbRange struct {
 	ref   string // A1 notation, as rangeRef writes it
 }
 
-// placed is a note that stands at a cell.
+// placed is a block that stands at a cell: a note the cell's text holds
+// (a comment, a footnote, a field's code: core's rule 8), or, with
+// drawn, a shape or picture anchored to the cell.
 type placed struct {
 	row, col int
+	drawn    bool
 	block    gofastcore.Block
 }
 
@@ -118,6 +121,12 @@ func (r *reader) spreadsheet(serr error) []gofastcore.Part {
 			r.readValidations()
 		case s.Space() == ns.Table && (string(s.Local()) == "named-expressions" || string(s.Local()) == "database-ranges"):
 			r.namedRanges("")
+		case s.Space() == ns.Table && string(s.Local()) == "dde-links":
+			// Each link to another program's data by DDE (table:dde-link,
+			// with its office:dde-source), which DDE() formulas read, is
+			// active content; the data it last received is cells that
+			// formulas show.
+			r.ddeLinks()
 		default:
 			s.Skip()
 		}
@@ -143,6 +152,22 @@ func (r *reader) spreadsheet(serr error) []gofastcore.Part {
 		r.limitMsg = ""
 	}
 	return parts
+}
+
+// ddeLinks reads table:dde-links, counting each office:dde-source.
+func (r *reader) ddeLinks() {
+	s := &r.s
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "dde-source" {
+			r.act(ActDDE)
+			s.Skip()
+		}
+	}
 }
 
 // dbHeaders gives a header row to each region that is exactly a database
@@ -437,6 +462,10 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 		case space == ns.Table && local == "table-source":
 			r.external[RefTable]++
 			s.Skip()
+		case space == ns.Office && local == "dde-source":
+			// A sheet linked to another program's data by DDE.
+			r.act(ActDDE)
+			s.Skip()
 		case space == ns.Table && local == "shapes":
 			r.blocks(ctxt{}, &sh.extra)
 		case space == ns.Office && local == "forms":
@@ -542,7 +571,7 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		cs := r.set.Box(r.sc, "table-cell", styleName)
 		clear(content)
 		content = content[:0]
-		r.blocks(ctxt{}, &content)
+		drawn := r.cellContent(&content)
 		text, spans, hid, rest := r.flatten(content, false)
 		if vt == "date" || vt == "time" {
 			// A date or time stored as a value is written in ISO 8601,
@@ -569,7 +598,10 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		if r.opts.Cells {
 			more.formula, formulaCut = clean.Bounded(formula, maxValue)
 			more.typ, more.value = cellType(vt), value
-			if more.typ == gofastcore.CellText || more.value == text {
+			// A value whose type is text or one core does not name (a
+			// value-type the file makes up) says nothing more than the
+			// text: core's CellDetail has a value only with its type.
+			if more.typ == 0 || more.typ == gofastcore.CellText || more.value == text {
 				more.typ, more.value = 0, ""
 			}
 		}
@@ -587,7 +619,7 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		}
 		if past {
 			switch {
-			case !holds(&c, rest):
+			case !holds(&c, rest) && len(drawn) == 0:
 			case pastRow:
 				rowHolds = true
 			default:
@@ -597,6 +629,9 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		}
 		for _, b := range rest {
 			notes = append(notes, placed{row: top, col: col, block: b})
+		}
+		for _, b := range drawn {
+			notes = append(notes, placed{row: top, col: col, drawn: true, block: b})
 		}
 		has := holds(&c, nil) || c.rows > 1 || c.cols > 1
 		if covered || !has {
@@ -663,6 +698,32 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 	}
 	sh.notes = append(sh.notes, notes...)
 	sh.noValue += noValue * int64(*row-top)
+}
+
+// cellContent reads the children of a table:table-cell, whose Start is
+// current: its text into content, and the shapes, pictures and objects
+// anchored to the cell (draw:* children of the cell, as OpenDocument
+// anchors a drawing to a cell) into the blocks it returns, which stand at
+// the cell and are not part of its text.
+func (r *reader) cellContent(content *[]gofastcore.Block) []gofastcore.Block {
+	s := &r.s
+	var drawn []gofastcore.Block
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return drawn
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		if s.Space() == ns.Draw {
+			r.seq++
+			r.drawing(ctxt{}, &drawn)
+			continue
+		}
+		r.blockAt(ctxt{}, content)
+	}
 }
 
 // choose records that cells use a validation.
@@ -801,32 +862,53 @@ type region struct {
 }
 
 // regions turns a sheet's cells into tables, one per area of cells that
-// touch, and the notes that stand at cells.
+// touch, and puts them, the notes that stand at cells and the drawings
+// anchored to cells in the order of their cells, as go-fast-ooxml orders
+// a sheet's blocks (sheetItems).
 func (r *reader) regions(sh *sheetIn, part *gofastcore.Part) []gofastcore.Block {
-	var out []gofastcore.Block
+	var tables []gofastcore.Block
+	var rects []region // each table's rectangle, its cells left out
+	add := func(reg region) bool {
+		if !r.sheetTable(sh, reg, &tables) {
+			return false
+		}
+		rects = append(rects, region{r0: reg.r0, c0: reg.c0, r1: reg.r1, c1: reg.c1})
+		return true
+	}
 	split := 0
 	for _, reg := range findRegions(sh.cells) {
 		area := int64(reg.r1-reg.r0+1) * int64(reg.c1-reg.c0+1)
 		if area > 4*int64(len(reg.cells))+1024 {
 			split++
 			for _, row := range rowRuns(reg.cells) {
-				if !r.sheetTable(sh, row, &out) {
-					return out
+				if !add(row) {
+					return tables
 				}
 			}
 			continue
 		}
-		if !r.sheetTable(sh, reg, &out) {
-			return out
+		if !add(reg) {
+			return tables
 		}
 	}
 	if split > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTableRegionSplit, fmt.Sprintf("%d areas of thinly spread cells were written as one table per run of cells in a row", split))
 	}
+	items := make([]sheetItem, 0, len(tables)+len(sh.notes)+len(sh.order))
+	for i := range tables {
+		items = append(items, sheetItem{row: rects[i].r0, col: rects[i].c0, block: tables[i]})
+	}
+	var notes, drawn []sheetItem
 	for _, n := range sh.notes {
 		b := n.block
-		b.Loc.Range = cellRef(n.row, n.col)
-		out = append(out, b) // charged as it was read
+		b.Loc.Range = cellRef(n.row, n.col) // charged as it was read
+		it := sheetItem{row: n.row, col: n.col, rank: rankNote, block: b}
+		if n.drawn {
+			it.rank = rankDrawing
+			drawn = append(drawn, it)
+		} else {
+			notes = append(notes, it)
+		}
 	}
 	for _, name := range sh.order {
 		v, ok := r.validations[name]
@@ -836,9 +918,117 @@ func (r *reader) regions(sh *sheetIn, part *gofastcore.Part) []gofastcore.Block 
 		b := sh.choices[name]
 		note := gofastcore.Block{Kind: gofastcore.KindNote, Text: v.text, Loc: gofastcore.Location{Range: rangeRef(b[0], b[1], b[2], b[3])},
 			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteChoices, gofastcore.AttrField: r.name(name)}}
-		if !r.emit(&out, note) {
+		var one []gofastcore.Block
+		if !r.emit(&one, note) {
 			break
 		}
+		// A list stands at the first cell it is for.
+		notes = append(notes, sheetItem{row: b[0], col: b[1], rank: rankList, block: one[0]})
+	}
+	follow(rects, notes)
+	items = append(items, notes...)
+	items = append(items, drawn...)
+	return arrangeSheet(items)
+}
+
+// The ranks of what stands at one cell, in the order they come there: a
+// table, then notes (comments and what a cell's text holds before
+// drop-down lists), then what is drawn over the sheet.
+const (
+	rankTable = iota
+	rankNote
+	rankList
+	rankDrawing
+)
+
+// sheetItem is a block at a cell of a sheet.
+type sheetItem struct {
+	row, col int
+	rank     int
+	// own is the note's own cell, by which the notes of one table are
+	// ordered once they stand at its first cell.
+	ownRow, ownCol int
+	block          gofastcore.Block
+}
+
+// follow puts each note that stands at a cell of a table at the table's
+// first cell, so that it follows the table rather than stand among the
+// blocks of the rows the table spans (core's rules 8 and 9), as
+// go-fast-ooxml does. A note at a cell outside every table stays at its
+// cell. The tables' rectangles do not overlap. The notes are swept down
+// the rows with the tables that span the row in hand, by their first
+// column.
+func follow(rects []region, notes []sheetItem) {
+	for i := range notes {
+		notes[i].ownRow, notes[i].ownCol = notes[i].row, notes[i].col
+	}
+	if len(rects) == 0 || len(notes) == 0 {
+		return
+	}
+	order := make([]int, len(notes))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		if d := notes[a].row - notes[b].row; d != 0 {
+			return d
+		}
+		return notes[a].col - notes[b].col
+	})
+	byRow := make([]int, len(rects))
+	for i := range byRow {
+		byRow[i] = i
+	}
+	slices.SortStableFunc(byRow, func(a, b int) int { return rects[a].r0 - rects[b].r0 })
+	var active []int
+	next, row := 0, -1
+	for _, n := range order {
+		at := &notes[n]
+		if at.row != row {
+			row = at.row
+			for next < len(byRow) && rects[byRow[next]].r0 <= row {
+				active = append(active, byRow[next])
+				next++
+			}
+			active = slices.DeleteFunc(active, func(t int) bool { return rects[t].r1 < row })
+			slices.SortFunc(active, func(a, b int) int { return rects[a].c0 - rects[b].c0 })
+		}
+		// The table that starts nearest at or left of the note's column
+		// is the only one that can cover it.
+		i, _ := slices.BinarySearchFunc(active, at.col+1, func(t, col int) int { return rects[t].c0 - col })
+		if i > 0 {
+			if t := &rects[active[i-1]]; t.c1 >= at.col {
+				at.row, at.col = t.r0, t.c0
+			}
+		}
+	}
+}
+
+// arrangeSheet puts a sheet's blocks in the order of the cells they
+// stand at, row by row and from left to right; at one cell a table
+// first, then notes, then drawings; the notes a table's cells hold, at
+// its first cell, in the order of their own cells.
+func arrangeSheet(items []sheetItem) []gofastcore.Block {
+	slices.SortStableFunc(items, func(a, b sheetItem) int {
+		switch {
+		case a.row != b.row:
+			return a.row - b.row
+		case a.col != b.col:
+			return a.col - b.col
+		case a.rank == rankTable || b.rank == rankTable:
+			return a.rank - b.rank
+		case a.rank == rankDrawing || b.rank == rankDrawing:
+			return a.rank - b.rank
+		case a.ownRow != b.ownRow:
+			return a.ownRow - b.ownRow
+		case a.ownCol != b.ownCol:
+			return a.ownCol - b.ownCol
+		}
+		return a.rank - b.rank
+	})
+	out := make([]gofastcore.Block, len(items))
+	for i := range items {
+		out[i] = items[i].block
 	}
 	return out
 }
