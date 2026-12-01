@@ -156,3 +156,36 @@ func TestEmbeddedDrawing(t *testing.T) {
 		t.Errorf("a drawing held in a flat file is not said to be unread: %+v", fdoc.AllWarnings())
 	}
 }
+
+// TestTextOnPicture: the text a picture holds (draw:image with text:p or
+// text:list, as LibreOffice writes text typed on a picture) is read after
+// the picture's block, in the frame's place and with the frame's display
+// reasons, and with ImagesNone as well; the other forms of the same
+// picture are not read again.
+func TestTextOnPicture(t *testing.T) {
+	styles := stylesXML(``, ``, `<draw:layer-set><draw:layer draw:name="layout"/><draw:layer draw:name="secret" draw:display="none"/></draw:layer-set>`)
+	body := `<office:drawing><draw:page draw:name="page1">` +
+		`<draw:custom-shape svg:x="2cm" svg:y="12cm"><text:p>Below</text:p></draw:custom-shape>` +
+		`<draw:frame draw:layer="layout" svg:x="2cm" svg:y="5cm"><draw:image xlink:href="Pictures/a.svg">` +
+		`<text:p>ABC</text:p><text:list><text:list-item><text:p>SVG With Text</text:p></text:list-item></text:list></draw:image>` +
+		`<draw:image xlink:href="Pictures/a.png"><text:p>ABC</text:p></draw:image><svg:title>Logo</svg:title></draw:frame>` +
+		`<draw:frame draw:layer="secret" svg:x="2cm" svg:y="8cm"><draw:image xlink:href="Pictures/a.svg"><text:p>Draft</text:p></draw:image></draw:frame>` +
+		`<draw:custom-shape svg:x="2cm" svg:y="1cm"><text:p>Above</text:p></draw:custom-shape>` +
+		`</draw:page></office:drawing>`
+	data := bodyDoc(t, drawMIME, "", body, member{name: "styles.xml", data: styles},
+		member{name: "Pictures/a.svg", data: "<svg/>"}, member{name: "Pictures/a.png", data: "png"})
+	check(t, extract(t, data, nil).Parts[0].Blocks, `
+paragraph Above
+image Logo
+paragraph ABC
+list_item1[•] SVG With Text
+image{hidden}
+paragraph{hidden} Draft
+paragraph Below`)
+	check(t, extract(t, data, &gofastcore.Options{Images: gofastcore.ImagesNone}).Parts[0].Blocks, `
+paragraph Above
+paragraph ABC
+list_item1[•] SVG With Text
+paragraph{hidden} Draft
+paragraph Below`)
+}

@@ -5,6 +5,17 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Text written on a picture is read.** `draw:image` can hold
+  paragraphs and lists (LibreOffice writes the text typed on a picture
+  there), which were skipped. They are now blocks after the picture's
+  `image` block, in the frame's place in the reading order and with the
+  frame's display reasons, also with `ImagesNone`, which gives no
+  `image` block. Other forms of the same picture in the frame are still
+  not read. Over the corpus with spans and cells on (and again with
+  `-images none`): 1 dev file changes, `lo-MixedTest2.odg` gaining
+  "ABC" and "SVG With Text" after its SVG picture; 1 held-out file
+  gains 12 paragraphs; nothing else changes.
+
 - **A table in a frame whose first row takes its template's header
   styles has one header row.** Impress writes
   `table:use-first-row-styles="true"` where PowerPoint writes

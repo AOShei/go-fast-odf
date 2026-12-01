@@ -92,6 +92,7 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 	var title, desc string
 	var img *gofastcore.Block
 	imgAt := -1
+	imgSeen := false
 	frameName := r.attr(ns.Draw, "name") // as the file gives it: a chart's name, cut where it is given
 	replaced := false                    // an object or table of the frame became blocks of its own
 	depth := s.Depth()
@@ -117,18 +118,19 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 			r.namedTable(c, frameName, true, dst)
 			replaced = true
 		case space == ns.Draw && local == "image":
-			if img != nil {
+			if imgSeen {
 				s.Skip() // another form of the same picture
 				continue
 			}
+			imgSeen = true
 			var tmp []gofastcore.Block
-			r.imageAt(c, "", &tmp)
-			if len(tmp) > 0 {
+			if r.imageAt(c, "", &tmp) {
 				b := tmp[0]
 				img = &b
 				imgAt = len(*dst)
-				*dst = append(*dst, tmp[1:]...)
+				tmp = tmp[1:]
 			}
+			*dst = append(*dst, tmp...) // the text on the picture
 		case space == ns.Draw && (local == "object" || local == "object-ole"):
 			if r.object(c, frameName, dst) {
 				replaced = true
@@ -185,25 +187,37 @@ func (r *reader) plain(b []byte) string {
 }
 
 // imageAt reads draw:image: a picture in the package, a linked one, or
-// (in a flat file) one held in the element. The block goes first in dst.
-func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) {
+// (in a flat file) one held in the element. Its block goes first in dst,
+// then the blocks of the text the element holds (text written on the
+// picture: draw:image may hold text:p and text:list), read in the
+// context c of the frame it is in; that text is given whatever
+// Options.Images says. It reports whether the picture's block was given.
+func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) bool {
 	s := &r.s
 	href := r.attr(ns.XLink, "href")
 	var inline []byte
+	var text []gofastcore.Block
 	depth := s.Depth()
 	for {
 		k := s.Next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
-		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "binary-data" && inline == nil {
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		switch {
+		case s.Space() == ns.Office && string(s.Local()) == "binary-data" && inline == nil:
 			inline = r.binaryData()
-		} else if k == xmlscan.Start {
+		case s.Space() == ns.Text:
+			r.blockAt(c, &text)
+		default:
 			s.Skip()
 		}
 	}
 	if r.opts.Images == gofastcore.ImagesNone {
-		return
+		*dst = append(*dst, text...)
+		return false
 	}
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{}}
 	switch {
@@ -242,8 +256,10 @@ func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) {
 	}
 	whole(&b, c.hidden)
 	if !r.emit(dst, b) {
-		return
+		return false
 	}
+	*dst = append(*dst, text...)
+	return true
 }
 
 // maxInline bounds the encoded size of a picture held in a flat file. A
