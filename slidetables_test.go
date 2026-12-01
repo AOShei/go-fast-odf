@@ -100,8 +100,10 @@ func checkFrameTable(t *testing.T, b gofastcore.Block, name string, display gofa
 	if b.Table == nil {
 		t.Fatalf("not a table: %+v", b)
 	}
-	if b.Attrs[gofastcore.AttrName] != name || b.Table.HeaderRows != 0 || b.Display != display {
-		t.Errorf("attrs %v, header rows %d, display %v; want name %q, display %v", b.Attrs, b.Table.HeaderRows, b.Display, name, display)
+	// frameTable is one row with use-first-row-styles: that row is its
+	// header row, the table all header (core: HeaderRows may be every row).
+	if b.Attrs[gofastcore.AttrName] != name || b.Table.HeaderRows != 1 || b.Display != display {
+		t.Errorf("attrs %v, header rows %d, display %v; want name %q, header rows 1, display %v", b.Attrs, b.Table.HeaderRows, b.Display, name, display)
 	}
 }
 
@@ -208,7 +210,7 @@ func TestFrameTableFirstRowHeader(t *testing.T) {
 		{"first row styles off", table(` table:use-first-row-styles="false"`, twoRows), 0},
 		{"declared header rows", table(firstRow, declared), 2},
 		{"first row repeated", table(firstRow, repeated), 1},
-		{"one row", table(firstRow, row("Pump", "Pressure")), 0},
+		{"one row", table(firstRow, row("Pump", "Pressure")), 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

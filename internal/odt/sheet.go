@@ -968,7 +968,7 @@ func (r *reader) sheetTable(sh *sheetIn, reg region, out *[]gofastcore.Block) bo
 	// Print titles that are the first rows of the region (rows above it
 	// in the titles are empty) are its header rows.
 	if sh.hdrFrom <= reg.r0 && reg.r0 <= sh.hdrTo {
-		if n := sh.hdrTo - reg.r0 + 1; n < h {
+		if n := sh.hdrTo - reg.r0 + 1; n <= h {
 			t.HeaderRows = n
 		}
 	}

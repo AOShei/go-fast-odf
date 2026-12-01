@@ -271,9 +271,9 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 	if t.firstRow && !t.declared {
 		tb.HeaderRows = 1
 	}
-	if tb.HeaderRows >= len(tb.Rows) {
-		tb.HeaderRows = 0
-	}
+	// Header rows may be every row, where the file declares them so (core:
+	// HeaderRows): a one-row table whose row is a header row.
+	tb.HeaderRows = min(tb.HeaderRows, len(tb.Rows))
 	// Merges, cut to the table as it is, and none over another. Finding
 	// overlaps is bounded work, as it is for sheets: a file can give many
 	// merges that each overlap one before only at the far end.
