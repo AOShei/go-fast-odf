@@ -230,6 +230,7 @@ type slideUse struct {
 	notesFields      [numFields]string // what the notes page's header, footer and date show
 	notesOff         [style.NumHF]bool // which of them the notes page's style switches off
 	ownHF            [style.NumHF]bool // the notes page has its own header or footer
+	notes            bool              // it has a notes page (presentation:notes)
 }
 
 // slide reads draw:page: a slide, or a drawing's page.
@@ -355,6 +356,7 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 func (r *reader) notesPage(n int, use *slideUse) []gofastcore.Block {
 	s := &r.s
 	st := r.set.Box(r.sc, "drawing-page", r.attr(ns.Draw, "style-name"))
+	use.notes = true
 	use.notesOff = st.HFOff
 	use.notesFields = r.declsOf()
 	w, h, _ := r.set.PageSize(use.master, true)
@@ -510,8 +512,8 @@ type placeholder struct {
 //   - after a slide's notes, the notes master's header and footer
 //     placeholders (but one the notes page has of its own) and its own
 //     text, filled as the notes page says, as go-fast-ooxml gives the
-//     notes master's: on every slide, whether or not the file writes its
-//     notes page, as LibreOffice prints one for each.
+//     notes master's, on a slide that has a notes page
+//     (presentation:notes).
 //
 // A hidden slide's copy is hidden with the slide. The master's
 // placeholders for the title, the outline and the like hold no content.
@@ -576,11 +578,12 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 				}
 			}
 		}
-		// Every slide has a notes page, which shows what the notes master
-		// does, whether or not the file writes the slide's
-		// (presentation:notes): LibreOffice prints one for each.
+		// A slide whose file writes its notes page (presentation:notes)
+		// has the notes master's header, footer and own text after its
+		// notes, as go-fast-ooxml gives them for a slide with a notes
+		// slide; one with none has no notes page.
 		var notes []gofastcore.Block
-		{
+		if u.notes {
 			nvals := u.notesFields
 			nvals[fieldNumber], nvals[fieldCount] = number, count
 			for _, ph := range m.notesPlaceholders {

@@ -61,9 +61,9 @@ func TestSlideGeometryAndOrder(t *testing.T) {
 // what the notes page declares, hidden where its style switches them off.
 // The notes are a speaker note for each paragraph, without a list item's
 // label, a table as a table, a page number the slide's; pictures and
-// objects in them are counted, not given; every slide has the notes
-// master's header and footer, though the file writes no notes page for
-// it.
+// objects in them are counted, not given; a slide with a notes page has
+// the notes master's header, footer and own text after its notes, one
+// with none (no presentation:notes) has nothing of the notes master.
 func TestSlideFooters(t *testing.T) {
 	frame := func(attrs, text string) string {
 		return `<draw:frame ` + attrs + `><draw:text-box><text:p>` + text + `</text:p></draw:text-box></draw:frame>`
@@ -110,9 +110,10 @@ func TestSlideFooters(t *testing.T) {
 		}
 	}
 	// The second slide names no footer, a date of the current date, and
-	// switches nothing off; the file writes no notes page for it, and it
-	// has one all the same, with what the notes master shows.
-	check(t, doc.Parts[1].Blocks, "paragraph Second\nfooter 2 of 2\nfooter Notes page 2")
+	// switches nothing off; the file writes no notes page for it, so it
+	// has none, and nothing of the notes master, as go-fast-ooxml gives a
+	// slide with no notes slide.
+	check(t, doc.Parts[1].Blocks, "paragraph Second\nfooter 2 of 2")
 	// A picture and a chart in the notes are counted, not given, with
 	// go-fast-ooxml's kinds; the chart's replacement picture is not counted
 	// again.
