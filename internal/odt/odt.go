@@ -117,6 +117,9 @@ type reader struct {
 	// page, while a slide, a drawing's page, a master page or a notes
 	// page is read, is that page: its size, and the values of its fields.
 	page *pageInfo
+	// inNotes: a notes page or a notes master is being read, whose
+	// pictures and objects are counted, not given (notesFrame).
+	inNotes bool
 	// decls are a presentation's header, footer and date declarations,
 	// by name (fieldHeader, fieldFooter, fieldDateTime).
 	decls [3]map[string]string

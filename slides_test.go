@@ -59,8 +59,11 @@ func TestSlideGeometryAndOrder(t *testing.T) {
 // drawing-page style switches them off; a date of the current date has
 // no text. After the notes, the notes master's header and footer show
 // what the notes page declares, hidden where its style switches them off.
-// The notes are a speaker note for each paragraph, a table as a table, a
-// page number the slide's.
+// The notes are a speaker note for each paragraph, without a list item's
+// label, a table as a table, a page number the slide's; pictures and
+// objects in them are counted, not given; every slide has the notes
+// master's header and footer, though the file writes no notes page for
+// it.
 func TestSlideFooters(t *testing.T) {
 	frame := func(attrs, text string) string {
 		return `<draw:frame ` + attrs + `><draw:text-box><text:p>` + text + `</text:p></draw:text-box></draw:frame>`
@@ -74,6 +77,7 @@ func TestSlideFooters(t *testing.T) {
 		frame(`presentation:class="date-time" svg:x="10cm" svg:y="0cm" svg:width="8cm" svg:height="1cm"`, `<presentation:date-time/>`) +
 		frame(`presentation:class="footer" svg:x="0cm" svg:y="27cm" svg:width="8cm" svg:height="1cm"`, `<presentation:footer/>`) +
 		frame(`presentation:class="page-number" svg:x="10cm" svg:y="27cm" svg:width="8cm" svg:height="1cm"`, `<text:page-number>&lt;number&gt;</text:page-number>`) +
+		frame(`svg:x="0cm" svg:y="28cm" svg:width="8cm" svg:height="1cm"`, `Notes page <text:page-number>1</text:page-number>`) +
 		`</presentation:notes></style:master-page>`
 	styles := stylesXML("", `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`, master)
 	auto := `<style:style style:name="dp1" style:family="drawing-page"><style:drawing-page-properties presentation:display-footer="true" presentation:display-page-number="false" presentation:display-date-time="true"/></style:style>` +
@@ -82,6 +86,8 @@ func TestSlideFooters(t *testing.T) {
 		`<draw:frame presentation:class="notes" svg:x="1cm" svg:y="10cm" svg:width="18cm" svg:height="10cm"><draw:text-box><text:p>First, slide <text:page-number>1</text:page-number>.</text:p>` +
 		`<text:list><text:list-item><text:p>A point</text:p></text:list-item></text:list></draw:text-box></draw:frame>` +
 		`<draw:frame svg:x="1cm" svg:y="21cm" svg:width="18cm" svg:height="3cm"><table:table table:name="NT"><table:table-row>` + cell("a") + cell("b") + `</table:table-row></table:table></draw:frame>` +
+		`<draw:frame svg:x="1cm" svg:y="25cm" svg:width="2cm" svg:height="2cm"><draw:image xlink:href="Pictures/p.png"/></draw:frame>` +
+		`<draw:frame svg:x="5cm" svg:y="25cm" svg:width="2cm" svg:height="2cm"><draw:object><office:document><office:body><office:chart><chart:chart chart:class="chart:bar"/></office:chart></office:body></office:document></draw:object><draw:image xlink:href="./ObjectReplacements/Object 1"/></draw:frame>` +
 		`</presentation:notes>`
 	body := `<office:presentation>` +
 		`<presentation:header-decl presentation:name="hdr1">Notes head</presentation:header-decl>` +
@@ -94,7 +100,7 @@ func TestSlideFooters(t *testing.T) {
 		`</office:presentation>`
 	doc := extract(t, bodyDoc(t, slideMIME, auto, body, member{name: "styles.xml", data: styles}), &gofastcore.Options{Spans: true})
 	check(t, doc.Parts[0].Blocks, "paragraph Body\nfooter 12.05.2025\nfooter Company Confidential\nfooter{hidden} 1 of 2\n"+
-		"note First, slide 1.\nnote \u2022 A point\ntable |a|b\nheader Notes head\nfooter{hidden} Company Confidential")
+		"note First, slide 1.\nnote A point\ntable |a|b\nheader Notes head\nfooter{hidden} Company Confidential\nfooter Notes page 1")
 	for _, b := range doc.Parts[0].Blocks[4:] {
 		if b.Loc.BBox != (gofastcore.Rect{}) {
 			t.Errorf("a block of the notes page has a box: %+v", b)
@@ -104,6 +110,13 @@ func TestSlideFooters(t *testing.T) {
 		}
 	}
 	// The second slide names no footer, a date of the current date, and
-	// switches nothing off; it has no notes page.
-	check(t, doc.Parts[1].Blocks, "paragraph Second\nfooter 2 of 2")
+	// switches nothing off; the file writes no notes page for it, and it
+	// has one all the same, with what the notes master shows.
+	check(t, doc.Parts[1].Blocks, "paragraph Second\nfooter 2 of 2\nfooter Notes page 2")
+	// A picture and a chart in the notes are counted, not given, with
+	// go-fast-ooxml's kinds; the chart's replacement picture is not counted
+	// again.
+	if w := warningOf(doc, gofastcore.WarnInputUnreadContent); w == nil || w.Message != "1 chart in speaker notes, 1 picture in speaker notes" {
+		t.Errorf("unread %+v", w)
+	}
 }
