@@ -5,6 +5,11 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Performance: the last paragraph style resolved is kept** (with P-8):
+  paragraphs one after another, and the cells of a sheet, mostly share
+  one style, which was looked up again for each. Bench ODS: 93.5 to 90.7
+  billion instructions (-3.0% more; -10.3% with P-8 against before);
+  ODT, ODP and the corpus unchanged (within 0.5%). Output identical.
 - **Performance: a sheet's cells are read faster** (P-8): a cell's
   attributes are read in one pass over them (core v0.2.0's
   `xmlscan.AttrAt`) instead of an `Attr` call each, and the last cell

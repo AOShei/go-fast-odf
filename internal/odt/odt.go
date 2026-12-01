@@ -148,6 +148,7 @@ type reader struct {
 
 	rowCells   []sheetCell        // sheetRow's buffer of a row's cells
 	lastCell   lastStyle          // the last cell style resolved (cellStyle)
+	lastPara   lastStyle          // the last paragraph style resolved (paraStyle)
 	cellBlocks []gofastcore.Block // sheetRow's buffer of a cell's blocks
 
 	seenObjects  map[string]bool
@@ -671,8 +672,7 @@ type para struct {
 // opens.
 func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcore.Block) {
 	s := &r.s
-	styleName := r.attr(ns.Text, "style-name")
-	ps := r.set.Para(r.sc, styleName)
+	ps := r.paraStyle()
 	var cuts int64     // of the anchor, said if the paragraph is given
 	markerCut := false // of the label given, said likewise
 	anchor := cutLabel(r.attr(xmlscan.SpaceXML, "id"), &cuts)
@@ -797,6 +797,19 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 	if p.cut {
 		r.stop(textCut)
 	}
+}
+
+// paraStyle returns the resolved style of the current text:p or text:h
+// (text:style-name). The last one resolved is kept: paragraphs one after
+// another, and the cells of a sheet, mostly share one.
+func (r *reader) paraStyle() style.Resolved {
+	name, _ := r.s.Attr(ns.Text, "style-name")
+	if l := &r.lastPara; l.ok && l.sc == r.sc && string(name) == l.name {
+		return l.box
+	}
+	box := r.set.Para(r.sc, string(name))
+	r.lastPara = lastStyle{name: string(name), sc: r.sc, box: box, ok: true}
+	return box
 }
 
 // newPara gives an empty paragraph, from the free list if it has one.
