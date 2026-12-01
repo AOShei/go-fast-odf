@@ -5,6 +5,12 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A cell of a value type core does not name gives no value detail**:
+  with `Options.Cells`, a sheet's cell whose `office:value-type` is not
+  one of OpenDocument's (`float`, `percentage`, `currency`, `date`,
+  `time`, `boolean`, `string`) gave its `office:value` with no type, which
+  `Validate` rejects. Found by fuzzing (`FuzzSheet`); the input is kept
+  as a seed. No file of the corpus or the bench sets has one.
 - **Macros are read into the stored part**, as go-fast-ooxml reads a VBA
   project's: the code of each module of a Basic library
   (`Basic/<library>/<module>.xml`, and a flat file's `ooo:module`), a

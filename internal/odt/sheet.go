@@ -598,7 +598,10 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		if r.opts.Cells {
 			more.formula, formulaCut = clean.Bounded(formula, maxValue)
 			more.typ, more.value = cellType(vt), value
-			if more.typ == gofastcore.CellText || more.value == text {
+			// A value whose type is text or one core does not name (a
+			// value-type the file makes up) says nothing more than the
+			// text: core's CellDetail has a value only with its type.
+			if more.typ == 0 || more.typ == gofastcore.CellText || more.value == text {
 				more.typ, more.value = 0, ""
 			}
 		}
