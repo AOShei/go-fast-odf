@@ -11,6 +11,7 @@ import (
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
+	"github.com/AOShei/go-fast-odf/internal/style"
 )
 
 // Bounds on a sheet's coordinates. A sheet of LibreOffice has at most
@@ -538,7 +539,12 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 			continue
 		}
 		covered := string(s.Local()) == "covered-table-cell"
-		wantCols := asked(r.attr(ns.Table, "number-columns-repeated"))
+		// The cell's attributes, in one pass over them; what they hold
+		// is the scanner's until the next token, and is taken before the
+		// cell's content is read.
+		var a cellAttrs
+		a.read(s)
+		wantCols := askedBytes(a.repeated)
 		// Past the last column read, a cell is read as any other, to
 		// count it if it holds something, and then left out.
 		past := pastRow || col >= maxSheetCols
@@ -549,26 +555,30 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		reps := int(min(wantCols, maxRepeat))
 		c := sheetCell{rows: 1, cols: 1}
 		if !covered {
-			c.rows = int32(min(repeat(r.attr(ns.Table, "number-rows-spanned")), maxSheetRows))
-			c.cols = int32(min(repeat(r.attr(ns.Table, "number-columns-spanned")), maxSheetCols))
+			c.rows = int32(min(int(min(askedBytes(a.rowsSpanned), maxRepeat)), maxSheetRows))
+			c.cols = int32(min(int(min(askedBytes(a.colsSpanned), maxRepeat)), maxSheetCols))
 		}
-		if vname := r.attr(ns.Table, "content-validation-name"); vname != "" && !past {
-			if _, ok := r.validations[vname]; ok {
-				sh.choose(vname, top, col, *row-1, min(col+reps, maxSheetCols)-1)
+		if len(a.validation) > 0 && !past {
+			if _, ok := r.validations[string(a.validation)]; ok {
+				sh.choose(string(a.validation), top, col, *row-1, min(col+reps, maxSheetCols)-1)
 			}
 		}
-		styleName := r.attr(ns.Table, "style-name")
-		if styleName == "" {
-			styleName = rowStyle
+		var cs style.Resolved
+		switch {
+		case len(a.style) > 0:
+			cs = r.cellStyle(a.style, "")
+		case rowStyle != "":
+			cs = r.cellStyle(nil, rowStyle)
+		default:
+			cs = r.cellStyle(nil, sh.colStyle(col))
 		}
-		if styleName == "" {
-			styleName = sh.colStyle(col)
+		vt := valueType(a.valueType)
+		var formula string
+		if len(a.formula) > 0 {
+			formula = string(a.formula)
 		}
-		vt := r.attr(ns.Office, "value-type")
-		formula := r.attr(ns.Table, "formula")
-		value, valueCut := cellValue(r, vt)
+		value, valueCut := a.value(vt)
 		formulaCut := false
-		cs := r.set.Box(r.sc, "table-cell", styleName)
 		clear(content)
 		content = content[:0]
 		drawn := r.cellContent(&content)
@@ -737,26 +747,134 @@ func (sh *sheetIn) choose(name string, r0, c0, r1, c1 int) {
 	b[0], b[1], b[2], b[3] = min(b[0], r0), min(b[1], c0), max(b[2], r1), max(b[3], c1)
 }
 
-// cellValue returns the value a cell stores, as the file writes it, and
-// whether it was cut at maxValue.
-func cellValue(r *reader, vt string) (string, bool) {
+// cellAttrs are the attributes of a table:table-cell a sheet's reader
+// takes, read in one pass (read) with the scanner's AttrAt rather than an
+// Attr call each: they are the scanner's until its next token.
+type cellAttrs struct {
+	repeated, rowsSpanned, colsSpanned []byte // table:number-columns-repeated and the spans
+	validation, style, formula         []byte // table:content-validation-name, style-name, formula
+	valueType                          []byte // office:value-type
+	// office:date-value, time-value, boolean-value, string-value and
+	// value, one of which value-type names.
+	date, time, boolean, str, number []byte
+}
+
+func (a *cellAttrs) read(s *xmlscan.Scanner) {
+	for i := range s.NumAttr() {
+		space, local, v := s.AttrAt(i)
+		switch space {
+		case ns.Table:
+			switch string(local) {
+			case "number-columns-repeated":
+				a.repeated = v
+			case "number-rows-spanned":
+				a.rowsSpanned = v
+			case "number-columns-spanned":
+				a.colsSpanned = v
+			case "content-validation-name":
+				a.validation = v
+			case "style-name":
+				a.style = v
+			case "formula":
+				a.formula = v
+			}
+		case ns.Office:
+			switch string(local) {
+			case "value-type":
+				a.valueType = v
+			case "date-value":
+				a.date = v
+			case "time-value":
+				a.time = v
+			case "boolean-value":
+				a.boolean = v
+			case "string-value":
+				a.str = v
+			case "value":
+				a.number = v
+			}
+		}
+	}
+}
+
+// value returns the value a cell of the value type vt stores, as the
+// file writes it, and whether it was cut at maxValue.
+func (a *cellAttrs) value(vt string) (string, bool) {
 	var v []byte
 	switch vt {
 	case "date":
-		v, _ = r.s.Attr(ns.Office, "date-value")
+		v = a.date
 	case "time":
-		v, _ = r.s.Attr(ns.Office, "time-value")
+		v = a.time
 	case "boolean":
-		v, _ = r.s.Attr(ns.Office, "boolean-value")
+		v = a.boolean
 	case "string":
-		v, _ = r.s.Attr(ns.Office, "string-value")
+		v = a.str
 	case "":
 		return "", false
 	default:
-		v, _ = r.s.Attr(ns.Office, "value")
+		v = a.number
 	}
 	out, _ := clean.String(v, clean.Prose)
 	return clean.Bounded(out, maxValue)
+}
+
+// valueType returns office:value-type as a string, the usual ones
+// without making one.
+func valueType(b []byte) string {
+	switch string(b) {
+	case "":
+		return ""
+	case "float":
+		return "float"
+	case "string":
+		return "string"
+	case "date":
+		return "date"
+	case "time":
+		return "time"
+	case "boolean":
+		return "boolean"
+	case "percentage":
+		return "percentage"
+	case "currency":
+		return "currency"
+	}
+	return string(b)
+}
+
+// askedBytes is asked for an attribute's value as the scanner gives it.
+func askedBytes(b []byte) int64 {
+	if len(b) == 0 {
+		return 1
+	}
+	return asked(string(b))
+}
+
+// cellStyle returns the resolved style of a cell, by its name as the
+// cell gives it (b) or as its row or column does (name). The last one
+// resolved is kept: a sheet's cells mostly share their neighbours' style.
+func (r *reader) cellStyle(b []byte, name string) style.Resolved {
+	hit := r.lastCell.ok && r.lastCell.sc == r.sc
+	if b != nil {
+		if hit && string(b) == r.lastCell.name {
+			return r.lastCell.box
+		}
+		name = string(b)
+	} else if hit && name == r.lastCell.name {
+		return r.lastCell.box
+	}
+	box := r.set.Box(r.sc, "table-cell", name)
+	r.lastCell = lastStyle{name: name, sc: r.sc, box: box, ok: true}
+	return box
+}
+
+// lastStyle is a cell style's name and its resolution.
+type lastStyle struct {
+	name string
+	sc   style.Scope
+	box  style.Resolved
+	ok   bool
 }
 
 // holds reports whether a cell, read, holds something to give: text,
@@ -1039,6 +1157,7 @@ func arrangeSheet(items []sheetItem) []gofastcore.Block {
 func findRegions(cells []sheetCell) []region {
 	var out []region
 	var cols, groups []span
+	var counts []int
 	for i := 0; i < len(cells); {
 		// A band: rows with cells, each next to the one before, or under
 		// a cell that spans down to it.
@@ -1069,25 +1188,46 @@ func findRegions(cells []sheetCell) []region {
 			}
 			groups = append(groups, c)
 		}
-		for _, g := range groups {
-			reg := region{r0: int(band[0].row), r1: bottom, c0: g.from, c1: g.to}
-			if len(groups) == 1 {
-				reg.cells = band // read only, and capped: nothing can append into the cells after
-			} else {
-				n := 0
-				for _, c := range band {
-					if int(c.col) >= g.from && int(c.col) <= g.to {
-						n++
-					}
+		if len(groups) == 1 {
+			g := groups[0]
+			// Read only, and capped: nothing can append into the cells
+			// after.
+			out = append(out, region{r0: int(band[0].row), r1: bottom, c0: g.from, c1: g.to, cells: band})
+			i = j
+			continue
+		}
+		// Each cell to its group, in one pass over the band (O16): the
+		// group whose columns hold its first column, found among the
+		// groups, which are sorted and apart. A pass per group cost the
+		// band's cells times its groups, as much as rows x columns^2/4
+		// for a wide band of columns filled and empty in turn.
+		of := func(c *sheetCell) int {
+			k, found := slices.BinarySearchFunc(groups, int(c.col), func(g span, col int) int {
+				switch {
+				case g.to < col:
+					return -1
+				case g.from > col:
+					return 1
 				}
-				reg.cells = make([]sheetCell, 0, n)
-				for _, c := range band {
-					if int(c.col) >= g.from && int(c.col) <= g.to {
-						reg.cells = append(reg.cells, c)
-					}
-				}
+				return 0
+			})
+			if !found { // not reached: every cell's column is in a group
+				k = min(k, len(groups)-1)
 			}
-			out = append(out, reg)
+			return k
+		}
+		counts = slices.Grow(counts[:0], len(groups))[:len(groups)]
+		clear(counts)
+		for k := range band {
+			counts[of(&band[k])]++
+		}
+		first := len(out)
+		for k, g := range groups {
+			out = append(out, region{r0: int(band[0].row), r1: bottom, c0: g.from, c1: g.to, cells: make([]sheetCell, 0, counts[k])})
+		}
+		for k := range band {
+			reg := &out[first+of(&band[k])]
+			reg.cells = append(reg.cells, band[k])
 		}
 		i = j
 	}
