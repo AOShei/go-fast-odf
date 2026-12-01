@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
@@ -32,65 +33,6 @@ const (
 	// cell kept costs memory whatever the size of the file; repetition
 	// attributes let a few bytes ask for millions.
 	DefaultMaxCells = 20_000_000
-)
-
-// Warning codes specific to this library. Each states a fact about the
-// file. Of the codes shared by all go-fast libraries this library raises,
-// besides those about parts and limits:
-//
-//	input.active_content      the package holds macros (Basic or other
-//	                          scripts), event handlers, a link that runs
-//	                          a macro, or an applet
-//	input.external_reference  a linked picture, a section linked to
-//	                          another file, a plug-in or floating frame,
-//	                          an instruction to reload from an address;
-//	                          the message is core's
-//	                          ExternalReferenceMessage, naming the kinds
-//	                          found
-//	input.repaired            the archive's directory could not be read;
-//	                          the members were found by their own headers
-//	input.ambiguous           the archive names a member twice, in two
-//	                          ways, or has two members with one name
-//	text.tracked_changes      the document has tracked changes
-//	child.failed              an embedded file could not be taken out
-//	                          of the package to be handed on
-//	structure.heading_level_clamped
-//
-// What the file declares about display is on the blocks, spans, table
-// regions and parts (gofastcore.Display), not in warnings.
-const (
-	// WarnUnreadContent was odf.unread_content, raised when the document holds content of a kind this version does not read.
-	//
-	// Deprecated: the event is go-fast-core's shared code input.unread_content
-	// (gofastcore.WarnInputUnreadContent) since v0.2.0; this name has that value.
-	WarnUnreadContent = gofastcore.WarnInputUnreadContent
-	// WarnRegionSplit was odf.region_split, raised when a sparse area of a sheet was written as one-row tables.
-	//
-	// Deprecated: the event is go-fast-core's shared code table.region_split
-	// (gofastcore.WarnTableRegionSplit) since v0.2.0; this name has that value.
-	WarnRegionSplit = gofastcore.WarnTableRegionSplit
-	// WarnFormulaNoValue was odf.formula_no_value, raised when formula cells have no stored result.
-	//
-	// Deprecated: the event is go-fast-core's shared code table.formula_no_value
-	// (gofastcore.WarnTableFormulaNoValue) since v0.2.0; this name has that value.
-	WarnFormulaNoValue = gofastcore.WarnTableFormulaNoValue
-	// WarnPartDamaged was odf.part_damaged, raised when a supporting stream (manifest, styles, metadata) could not be read to its end.
-	//
-	// Deprecated: the event is go-fast-core's shared code input.stream_damaged
-	// (gofastcore.WarnInputStreamDamaged) since v0.2.0; this name has that value.
-	WarnPartDamaged = gofastcore.WarnInputStreamDamaged
-	// WarnPropertyTruncated was raised by v0.1.1 and earlier when a
-	// metadata value was cut at 64 KiB or keywords or user-defined
-	// properties past 256 were left out.
-	//
-	// Deprecated: these cuts are reported as gofastcore.WarnLimitExceeded,
-	// as every bound that cuts output is; this code is no longer raised.
-	WarnPropertyTruncated = "odf.property_truncated"
-	// WarnControlCharsRemoved was odf.control_characters_removed, raised when control characters with no meaning as text were removed.
-	//
-	// Deprecated: the event is go-fast-core's shared code text.control_characters_removed
-	// (gofastcore.WarnTextControlCharactersRemoved) since v0.2.0; this name has that value.
-	WarnControlCharsRemoved = gofastcore.WarnTextControlCharactersRemoved
 )
 
 // Extractor extracts OpenDocument files. The zero value is ready to use
@@ -329,20 +271,20 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if n := pkg.Ambiguous(); n > 0 {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputAmbiguous, fmt.Sprintf("%d archive members are named twice or share a name; programs differ in which they read", n))
 	}
+	// The streams that could not be read to their end, said in one
+	// warning (core's rule: a shared code once per document).
+	var damaged []string
 	if pkg.ManifestDamaged() {
-		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, "META-INF/manifest.xml could not be read to its end")
+		damaged = append(damaged, "META-INF/manifest.xml")
 	}
 	if pkg.ManifestFull() {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("META-INF/manifest.xml has more than %d entries; the rest were not read", odpkg.MaxManifestEntries))
 	}
 	switch {
 	case md.Budget:
-		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading meta.xml")
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("meta.xml is cut off there; the properties read before are kept"))
 	case md.Damaged:
-		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, "meta.xml could not be read to its end; the properties read before are kept")
-	}
-	if md.Removed > 0 {
-		warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(md.Removed, "the document properties"))
+		damaged = append(damaged, "meta.xml")
 	}
 
 	// The styles are read and used only while the document is: nothing
@@ -351,10 +293,13 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	defer set.Release()
 	if err := set.ReadStyles(pkg); err != nil {
 		if errors.Is(err, odpkg.ErrBudget) {
-			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading styles.xml")
+			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("styles.xml is cut off there; the styles read before are used"))
 		} else {
-			warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, "styles.xml could not be read to its end; the styles read before are used")
+			damaged = append(damaged, "styles.xml")
 		}
+	}
+	if len(damaged) > 0 {
+		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, damagedMessage(damaged))
 	}
 	if set.Truncated {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("the document defines more than %d styles; the rest are not used", style.MaxStyles))
@@ -362,12 +307,17 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 
 	lost := odt.Lost{MetaValues: int64(md.CutValues), Keywords: int64(md.Keywords), UserDefined: int64(md.UserDefined),
 		Labels: int64(md.CutNames + pkg.CutLabels()), Addresses: int64(md.CutAddresses)}
-	res, err := odt.Read(ctx, pkg, set, &o, odt.Config{MaxCells: gofastcore.ResolveLimit(e.MaxCells, DefaultMaxCells), Lost: lost})
+	res, err := odt.Read(ctx, pkg, set, &o, odt.Config{MaxCells: gofastcore.ResolveLimit(e.MaxCells, DefaultMaxCells), Lost: lost, Custom: md.Custom})
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, wrap(err)
+	}
+	// What the bounds of the XML scanner cut, over every stream read, in
+	// one warning: core's README asks that any such cut be said.
+	if st := pkg.Cuts(); st.Cuts() > 0 {
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, st.CutMessage())
 	}
 	byBody := map[string]string{"text": "odt", "": "odt", "spreadsheet": "ods", "presentation": "odp", "drawing": "odg"}
 	if !known {
@@ -409,14 +359,14 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	}
 	doc.Source = gofastcore.Source{Format: format, MIME: mime, Name: o.Name, Size: size}
 
-	active := res.ActiveContent + set.Scripts
-	for _, name := range pkg.Names() {
-		if strings.HasPrefix(name, "Basic/") || strings.HasPrefix(name, "Scripts/") {
-			active++
-		}
+	active := res.Active
+	active[odt.ActMacro] += set.Macros + macroModules(pkg.Names())
+	active[odt.ActEvents] += set.Events
+	if msg := gofastcore.ActiveContentMessage(active.Items()); msg != "" {
+		warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
-	if active > 0 {
-		warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, "the document holds macros, scripts or event handlers; none of it is read or run")
+	if n := md.Removed + res.Removed; n > 0 {
+		warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(n, md.Removed, res.Removed))
 	}
 	// The metadata's instruction to reload from an address is one more
 	// reference, in the one warning the content's have, or alone.
@@ -534,10 +484,50 @@ func wrap(err error) error {
 	return fmt.Errorf("gofastodf: %s: %w", clean.Label(err.Error()), shared)
 }
 
-// controlsMessage says that n control characters were removed from what.
-func controlsMessage(n int, what string) string {
+// macroModules counts the modules of macros a package holds: those of its
+// Basic libraries (Basic/<library>/<module>.xml; script-lc.xml and
+// script-lb.xml only list them), and the files of scripts in other
+// languages (Scripts/<language>/..., but parcel-descriptor.xml, which
+// describes them).
+func macroModules(names []string) int {
+	n := 0
+	for _, name := range names {
+		base := path.Base(name)
+		switch {
+		case strings.HasSuffix(name, "/"):
+		case strings.HasPrefix(name, "Basic/"):
+			if base != "script-lc.xml" && base != "script-lb.xml" && strings.Count(name, "/") >= 2 {
+				n++
+			}
+		case strings.HasPrefix(name, "Scripts/"):
+			if base != "parcel-descriptor.xml" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// controlsMessage says that n control characters were removed, from the
+// document properties (meta of them) and from the text (text of them).
+func controlsMessage(n, meta, text int) string {
+	what := "the text"
+	switch {
+	case meta > 0 && text > 0:
+		what = fmt.Sprintf("the text (%d) and the document properties (%d)", text, meta)
+	case meta > 0:
+		what = "the document properties"
+	}
 	if n == 1 {
 		return "1 control character with no meaning as text was removed from " + what
 	}
 	return fmt.Sprintf("%d control characters with no meaning as text were removed from %s", n, what)
+}
+
+// damagedMessage says which streams could not be read to their end.
+func damagedMessage(names []string) string {
+	if len(names) == 1 {
+		return names[0] + " could not be read to its end; what was read before is used"
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " could not be read to their end; what was read before each is used"
 }

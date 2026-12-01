@@ -13,15 +13,6 @@ import (
 	"github.com/AOShei/go-fast-odf/internal/ns"
 )
 
-// WarnRegionSplit: an area of a sheet whose cells are spread so thinly
-// that the rectangle around them is mostly empty was written as one table
-// per run of cells in a row instead of as one table.
-const WarnRegionSplit = gofastcore.WarnTableRegionSplit
-
-// WarnFormulaNoValue: cells hold formulas with no stored result, so they
-// show nothing; the message says how many on the sheet.
-const WarnFormulaNoValue = gofastcore.WarnTableFormulaNoValue
-
 // Bounds on a sheet's coordinates. A sheet of LibreOffice has at most
 // 16,384 columns and 1,048,576 rows; a file can say anything.
 const (
@@ -393,7 +384,7 @@ func (r *reader) sheet(n int) gofastcore.Part {
 	r.sheetBody(sh, &row, name)
 	part.Blocks = r.regions(sh, &part)
 	if sh.noValue > 0 {
-		part.Warn(gofastcore.SeverityInfo, WarnFormulaNoValue, strconv.FormatInt(sh.noValue, 10)+" formulas are stored without a result; their cells are empty")
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTableFormulaNoValue, strconv.FormatInt(sh.noValue, 10)+" formulas are stored without a result; their cells are empty")
 	}
 	if len(sh.extra) > 0 {
 		part.Blocks = append(part.Blocks, sh.extra...)
@@ -830,7 +821,7 @@ func (r *reader) regions(sh *sheetIn, part *gofastcore.Part) []gofastcore.Block 
 		}
 	}
 	if split > 0 {
-		part.Warn(gofastcore.SeverityInfo, WarnRegionSplit, fmt.Sprintf("%d areas of thinly spread cells were written as one table per run of cells in a row", split))
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTableRegionSplit, fmt.Sprintf("%d areas of thinly spread cells were written as one table per run of cells in a row", split))
 	}
 	for _, n := range sh.notes {
 		b := n.block

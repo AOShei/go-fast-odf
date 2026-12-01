@@ -155,7 +155,10 @@ type Set struct {
 	count        int
 	Truncated    bool // more styles than MaxStyles; the rest were left out
 	Damaged      bool // a stream's styles could not be read to their end
-	Scripts      int  // non-empty office:scripts or office:event-listeners met
+	// Macros and Events count the modules of macros and the event
+	// handlers that office:scripts and office:event-listeners hold, in
+	// styles.xml and before the body of content.xml (CountActive).
+	Macros, Events int
 
 	// The styles and list styles are made in slabs, kept with the set when
 	// it is reused (see Get). A slab is never grown in place, so that a
@@ -236,7 +239,7 @@ func (set *Set) Release() {
 	clear(set.cache)
 	set.outline = nil
 	set.count = 0
-	set.Truncated, set.Damaged, set.Scripts = false, false, 0
+	set.Truncated, set.Damaged, set.Macros, set.Events = false, false, 0, 0
 	set.styles.reset()
 	set.lists.reset()
 	set.chainBuf = set.chainBuf[:0]
@@ -269,6 +272,7 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 		return err
 	}
 	defer c.Close()
+	defer pkg.NoteCuts("styles.xml", &s.Stats)
 	return set.Read(&s, Styles)
 }
 
@@ -308,9 +312,9 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 			case "body":
 				return nil // the styles come before the body
 			case "scripts", "event-listeners":
-				if HasChildren(s) {
-					set.Scripts++
-				}
+				m, e := CountActive(s)
+				set.Macros += m
+				set.Events += e
 			case "automatic-styles":
 				where = &set.auto[sc]
 			case "styles":
@@ -430,18 +434,27 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 	}
 }
 
-// HasChildren reads past the current element and reports whether it held
-// any element.
-func HasChildren(s *xmlscan.Scanner) bool {
+// CountActive reads past the current element (office:scripts,
+// office:event-listeners) and counts the active content it holds: the
+// modules of macros (ooo:module in a flat file, whose libraries are
+// written there, and a library linked from another file) and the event
+// handlers (script:event-listener, presentation:event-listener), one
+// each.
+func CountActive(s *xmlscan.Scanner) (modules, events int) {
 	depth := s.Depth()
-	found := false
 	for {
 		k := s.Next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
-			return found
+			return modules, events
 		}
-		if k == xmlscan.Start {
-			found = true
+		if k != xmlscan.Start {
+			continue
+		}
+		switch string(s.Local()) {
+		case "event-listener":
+			events++
+		case "module", "library-linked":
+			modules++
 		}
 	}
 }

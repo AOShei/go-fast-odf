@@ -21,7 +21,7 @@ func TestFormulaNoValue(t *testing.T) {
 		`<table:table-cell office:value-type="float" office:value="3" table:formula="of:=1+2"/></table:table-row></table:table></office:spreadsheet>`
 	doc := extract(t, bodyDoc(t, sheetMIME, "", body), &gofastcore.Options{Cells: true})
 	w := doc.Parts[0].Warnings
-	if len(w) != 1 || w[0].Code != WarnFormulaNoValue || !strings.HasPrefix(w[0].Message, "3 ") {
+	if len(w) != 1 || w[0].Code != gofastcore.WarnTableFormulaNoValue || !strings.HasPrefix(w[0].Message, "3 ") {
 		t.Fatalf("warnings %+v", w)
 	}
 	if len(doc.Parts[1].Warnings) != 0 {

@@ -5,6 +5,93 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **README** (O14): the status line says main is on go-fast-core v0.2.0
+  for v0.5.0; sparse regions raise `table.region_split`, not
+  `odf.region_split`; the warnings section describes this round's
+  wording and rules. The speed table and `bench/README.md` are refreshed
+  by the benchmark pass before the release.
+- **OLE objects are unwrapped** (O11, with go-fast-core v0.2.0's
+  `oleobject`, as every go-fast library unwraps them): the file an
+  object packager wrapped is handed on with its own name, a `Package`
+  stream (an OOXML file) or `CONTENTS` as the file it is, a Word, Excel
+  or PowerPoint document stored as the object's streams with its
+  extension and media type (`Object 1.xls`,
+  `application/vnd.ms-excel`); an `Equation Native` object is counted as
+  an equation in `input.unread_content`, and a linked object in
+  `input.external_reference`. They were handed on as LibreOffice stores
+  them, a compound file named `application/vnd.sun.star.oleobject`, which
+  no extractor reads. A flat file's OLE object (`office:binary-data` in
+  `draw:object-ole`) was not handed on at all, and now is. A member that
+  is not a compound file, or whose file is an empty stream (17 Excel
+  objects of the bench set have an empty `contents` stream beside their
+  `Workbook`, which `oleobject` takes first), is handed on whole as
+  before. Over the corpus and bench files, of 59 objects: 17 files in
+  streams (the 3 of the dev set among them), 5 Excel workbooks, 18
+  compound documents of other programs, 1 equation, 18 handed on whole
+  (17 with an empty stream, 1 not a compound file).
+- **Breaking: user-defined properties are stored data** (core v0.2.0's
+  stored kind `custom_property`): each `meta:user-defined` is a paragraph
+  of the stored part, first there, its value as text and its name in
+  `Attrs["name"]`, as every go-fast library now gives a property the
+  author or a program defined. It was `Metadata.Extra["custom:<name>"]`.
+  Over the corpus and bench files: 3,170 properties in 730 files (54 in
+  12 dev files, 22 in 2 held-out, 3,094 in 716 bench files). The program
+  that wrote the file stays `Metadata.Application` only (core removed
+  the stored kind `generator`, which this library never wrote).
+- **Breaking: the deprecated warning constants are removed** (Andrew,
+  2026-12-01, with the minor release): `WarnUnreadContent`,
+  `WarnRegionSplit`, `WarnFormulaNoValue`, `WarnPartDamaged` and
+  `WarnControlCharsRemoved`, which had core's shared values since v0.2.0,
+  and `WarnPropertyTruncated` (`odf.property_truncated`), raised by no
+  version since v0.1.2. Use go-fast-core's `WarnInputUnreadContent`,
+  `WarnTableRegionSplit`, `WarnTableFormulaNoValue`,
+  `WarnInputStreamDamaged` and `WarnTextControlCharactersRemoved`. The
+  codes raised do not change.
+- **What the XML scanner's bounds cut is said** (core v0.2.0,
+  `Stats.Cuts`): attributes past the 1,024th of one tag, attribute values
+  cut, element names kept in part, namespace declarations not read,
+  entity references not expanded and elements nested too deep, over every
+  stream read (the manifest, `meta.xml`, `styles.xml`, `content.xml`,
+  embedded formulas and charts), are one `limit.exceeded` (error) on the
+  document worded by core's `CutMessage`. They were dropped without a
+  word. A stream read more than once (`styles.xml`; a flat file, read
+  once for each of its streams) counts once. No file of the corpus or
+  the bench sets reaches a bound.
+- **Warnings follow go-fast-core v0.2.0's rules and wording.**
+  - `input.active_content` is worded by core's `ActiveContentMessage`,
+    each kind with its number: macro modules (each module of a Basic
+    library, each file of another language's scripts, each `ooo:module`
+    of a flat file), event handlers (each `script:event-listener` or
+    `presentation:event-listener`), links that run a macro or script,
+    fields that run a macro (`text:execute-macro`), applets. It said
+    "the document holds macros, scripts or event handlers". An
+    `office:scripts` whose libraries hold no module (LibreOffice writes
+    one, empty, in every flat file) and a Basic directory with no module
+    no longer count: 19 dev and 5 held-out files of the corpus, all flat
+    files, lose a warning about macros they do not have. The 6 dev, 3
+    held-out and 9 bench files with macros, handlers or macro links keep
+    it, with their kinds.
+  - The text and decode budgets' `limit.exceeded` are worded by core's
+    `TextLimitMessage` and `DecodeLimitMessage` ("the limit on text
+    (Limits.MaxTextBytes) was reached; the document is cut off there").
+  - `part.no_text` is info, as core says (nothing is missing from the
+    output); it was a warning. 1,110 parts of the corpus and bench files
+    say so (1,056 empty sheets).
+  - A shared code is raised once for the document: control characters
+    removed from the text and from the properties are one
+    `text.control_characters_removed` ("3 ... were removed from the text
+    (1) and the document properties (2)"), and the manifest, `meta.xml`
+    and `styles.xml` that could not be read to their end are one
+    `input.stream_damaged` naming each; a second stream that fails on a
+    part is said in the part's one `part.failed`. No file of the corpus
+    changes by this.
+- **Pins go-fast-core v0.2.0 (schema 0.3).** Every document now says
+  `schema_version` 0.3. An embedded document past core's depth limit
+  (`Limits.MaxDepth`) is a stub with `limit.exceeded` (error), no longer
+  `child.not_extracted`: reaching the bound is a cut like any other. The
+  pin alone changes nothing else over the corpus's OpenDocument files
+  (192 dev, 68 held-out) and the 3,783 bench files.
+
 - **`input.unread_content` is one warning, worded by core's
   `UnreadContentMessage`**, as in every library: `2 embedded objects, 1
   floating frame, 1 plug-in`, where there was one warning a kind, `2

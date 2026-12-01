@@ -330,11 +330,19 @@ func TestMetadata(t *testing.T) {
 			`<meta:keyword>alpha</meta:keyword><meta:keyword>beta</meta:keyword><dc:language>en-GB</dc:language>` +
 			`<meta:creation-date>2026-03-04T14:30:00</meta:creation-date><dc:date>2026-03-05T10:00:00Z</dc:date>` +
 			`<meta:generator>LibreOffice/24.2</meta:generator><meta:user-defined meta:name="Client">Acme</meta:user-defined>`)})
-	m := extract(t, data, nil).Metadata
+	doc := extract(t, data, nil)
+	m := doc.Metadata
 	if m.Title != "The file" || len(m.Authors) != 1 || m.Authors[0] != "Ann Author" || m.Extra["last_modified_by"] != "Bob Editor" ||
 		len(m.Keywords) != 2 || m.Language != "en-GB" || m.Created.Day() != 4 || m.Modified.Day() != 5 ||
-		m.Application != "LibreOffice/24.2" || m.Extra["custom:Client"] != "Acme" {
+		m.Application != "LibreOffice/24.2" || len(m.Extra) != 1 {
 		t.Errorf("metadata %+v", m)
+	}
+	// A user-defined property is stored data (core's custom_property),
+	// with its name, not metadata.
+	stored := doc.Parts[len(doc.Parts)-1]
+	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 1 || stored.Blocks[0].Text != "Acme" ||
+		stored.Blocks[0].Attrs[gofastcore.AttrStored] != gofastcore.StoredCustomProperty || stored.Blocks[0].Attrs[gofastcore.AttrName] != "Client" {
+		t.Errorf("stored %+v", stored)
 	}
 }
 

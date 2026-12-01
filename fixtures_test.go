@@ -156,3 +156,14 @@ func hasWarning(doc *gofastcore.Document, code string) bool {
 	}
 	return false
 }
+
+// warningOf returns the first warning of the code on the document or any
+// part, or nil.
+func warningOf(doc *gofastcore.Document, code string) *gofastcore.Warning {
+	for _, w := range doc.AllWarnings() {
+		if w.Code == code {
+			return &w
+		}
+	}
+	return nil
+}

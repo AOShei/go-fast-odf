@@ -90,7 +90,7 @@ func answers(set *Set) string {
 	if o := set.Outline(); o != nil {
 		fmt.Fprintf(&b, "outline %+v\n", *o)
 	}
-	fmt.Fprintf(&b, "layer %v truncated %v damaged %v scripts %d\n", set.LayerHidden("Back"), set.Truncated, set.Damaged, set.Scripts)
+	fmt.Fprintf(&b, "layer %v truncated %v damaged %v macros %d events %d\n", set.LayerHidden("Back"), set.Truncated, set.Damaged, set.Macros, set.Events)
 	return b.String()
 }
 
@@ -118,9 +118,9 @@ func TestReleasedSetIsEmpty(t *testing.T) {
 		set = Get()
 		if n := len(set.common.styles) + len(set.common.lists) + len(set.auto[0].styles) + len(set.auto[0].lists) +
 			len(set.auto[1].styles) + len(set.auto[1].lists) + len(set.defaults) + len(set.hiddenLayers) + len(set.cache); n != 0 ||
-			set.count != 0 || set.outline != nil || set.Truncated || set.Damaged || set.Scripts != 0 || set.styles.n != 0 || set.lists.n != 0 {
-			t.Fatalf("a set from Get is not empty: %d entries, count %d, outline %v, flags %v %v %d, slabs %d %d",
-				n, set.count, set.outline, set.Truncated, set.Damaged, set.Scripts, set.styles.n, set.lists.n)
+			set.count != 0 || set.outline != nil || set.Truncated || set.Damaged || set.Macros != 0 || set.Events != 0 || set.styles.n != 0 || set.lists.n != 0 {
+			t.Fatalf("a set from Get is not empty: %d entries, count %d, outline %v, flags %v %v %d %d, slabs %d %d",
+				n, set.count, set.outline, set.Truncated, set.Damaged, set.Macros, set.Events, set.styles.n, set.lists.n)
 		}
 		read(t, set, stylesB, Styles)
 		if got := answers(set); got != want {

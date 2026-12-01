@@ -120,8 +120,10 @@ func TestActiveAndEmpty(t *testing.T) {
 	data := textDoc(t, "", `<text:p><text:a xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic">run</text:a></text:p>`,
 		member{name: "Basic/Standard/Module1.xml", data: "<x/>"})
 	doc := extract(t, data, nil)
-	if !hasWarning(doc, gofastcore.WarnInputActiveContent) {
-		t.Error("no active content warning")
+	// Worded by core's ActiveContentMessage, each kind with its number.
+	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil || w.Severity != gofastcore.SeverityInfo ||
+		w.Message != "1 link that runs a macro or script, 1 macro module; none of it is run" {
+		t.Errorf("active content warning %+v", w)
 	}
 	empty := extract(t, textDoc(t, "", ""), nil)
 	if !empty.Parts[0].Has(gofastcore.WarnPartNoText) {
