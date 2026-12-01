@@ -74,3 +74,17 @@ func TestBookmarkAnchor(t *testing.T) {
 		}
 	}
 }
+
+// TestFormTargets: where a form sends its data (form:form xlink:href) and
+// the database it reads (form:connection-resource) are outside
+// references, as go-fast-html counts a form's action.
+func TestFormTargets(t *testing.T) {
+	data := textDoc(t, "", `<office:forms><form:form form:name="F" xlink:href="https://example.org/submit">`+
+		`<form:connection-resource xlink:href="file:///data/db.odb"/><form:text form:id="c1" form:name="N" form:current-value="v"/></form:form>`+
+		`<form:form form:name="G"/></office:forms><text:p><draw:control draw:control="c1"/></text:p>`)
+	doc := extract(t, data, nil)
+	want := gofastcore.ExternalReferenceMessage(2, "a form target, a data source")
+	if w := warningOf(doc, gofastcore.WarnInputExternalReference); w == nil || w.Message != want {
+		t.Errorf("external %+v, want %q", w, want)
+	}
+}

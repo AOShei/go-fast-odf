@@ -5,6 +5,11 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Form targets are outside references** (O12): where a form sends its
+  data (`form:form`'s `xlink:href`) and the database it reads
+  (`form:connection-resource`) count in `input.external_reference`
+  ("a form target", "a data source"), as go-fast-html counts a form's
+  `action`. No file of the corpus or the bench sets has either.
 - **A paragraph is anchored by the bookmark that starts it** (O10):
   without an `xml:id` (which LibreOffice rarely writes), `Loc.Anchor` is
   the name of a `text:bookmark` or `text:bookmark-start` before any of the
