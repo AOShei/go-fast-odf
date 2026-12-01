@@ -5,6 +5,14 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A table in a header or footer is one `header` or `footer` block**
+  (O2, core's rule for authors 6), its rows as lines of tab-separated
+  cells, as go-fast-ooxml and go-fast-msbin give one; it was a `table`
+  block, not furniture, which the renderers showed. One that a switched
+  off header or footer holds is hidden with it, and one repeated in two
+  master pages is given once, as paragraphs are. Bench set: 51 tables in
+  37 ODT files become 45 blocks (6 were repeats); dev: none; held-out: 1
+  file.
 - **README** (O14): the status line says main is on go-fast-core v0.2.0
   for v0.5.0; sparse regions raise `table.region_split`, not
   `odf.region_split`; the warnings section describes this round's

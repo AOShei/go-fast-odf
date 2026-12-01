@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
@@ -487,6 +488,17 @@ func (r *reader) readMember(name string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// furnitureTable gives a table of a header or footer as one block of
+// that kind: its rows as lines, its cells separated by tabs, with core's
+// Lines, which says what the table's display reasons cover. What emit
+// charged for the table stays charged: the text is no larger.
+func furnitureTable(b gofastcore.Block, kind gofastcore.Kind) gofastcore.Block {
+	var l blocktext.Lines
+	l.AddTable(b.Table, b.DisplayWhole())
+	text, spans, display := l.Finish()
+	return gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: display}
+}
+
 // masterPages reads the headers and footers of the master pages in
 // styles.xml. Each distinct one is kept once; one switched off
 // (style:display="false") is kept, with the reason hidden.
@@ -533,12 +545,21 @@ func (r *reader) masterPages(part *gofastcore.Part) (headers, footers []gofastco
 			var tmp []gofastcore.Block
 			r.blocks(ctxt{hidden: hidden}, &tmp)
 			for _, b := range tmp {
-				if b.Table == nil && b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote && b.Kind != gofastcore.KindThematicBreak {
+				switch {
+				case b.Table != nil:
+					// A table is one header or footer block, its rows as
+					// lines of tab-separated cells (core's rule for
+					// authors 6), as go-fast-ooxml and go-fast-msbin
+					// give one.
+					if b = furnitureTable(b, kind); b.Text == "" {
+						continue
+					}
+				case b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote && b.Kind != gofastcore.KindThematicBreak:
 					b.MarkerInText()
 					b.Kind, b.Level, b.Ordered = kind, 0, false
 				}
 				key := b.Kind.String() + "\x00" + b.Text + "\x00" + b.Display.String()
-				if b.Table == nil && b.Image == nil && seen[key] {
+				if b.Image == nil && seen[key] {
 					r.budget.Return(cost(&b))
 					continue
 				}
