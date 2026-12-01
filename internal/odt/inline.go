@@ -9,6 +9,7 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/num"
+	"github.com/AOShei/go-fast-odf/internal/odpkg"
 	"github.com/AOShei/go-fast-odf/internal/style"
 )
 
@@ -267,6 +268,8 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		r.dropDown(p, ru)
 	case "ruby":
 		r.ruby(p, ru)
+	case "script":
+		r.script()
 	case "execute-macro":
 		r.act(ActMacroField)
 		r.inline(p, ru, s.Depth())
@@ -295,6 +298,36 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		// Fields (dates, page numbers, titles, references, ...) show their
 		// value as their content.
 		r.inline(p, ru, s.Depth())
+	}
+}
+
+// script reads text:script, whose Start is current: a script the text
+// holds, which is never part of the text. Its code is active content,
+// read as data into the stored part (a code block, stored=macro, its
+// language as script:language gives it), as go-fast-html stores a
+// script's. A script whose code is in another file (xlink:href) is
+// active content and, outside the package, an outside reference
+// ("a script", as go-fast-html names it).
+func (r *reader) script() {
+	s := &r.s
+	href := r.attr(ns.XLink, "href")
+	lang := r.attr(ns.Script, "language")
+	code, removed := clean.String(s.AppendText(nil), clean.Verbatim)
+	r.removed += removed
+	code = strings.Trim(code, "\r\n")
+	if href != "" && odpkg.IsExternal(href) {
+		r.external[RefScript]++
+	}
+	switch {
+	case strings.TrimSpace(code) != "":
+		r.act(ActScript)
+		b := gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro}}
+		if lang = r.label(lang); lang != "" {
+			b.Attrs[gofastcore.AttrLanguage] = lang
+		}
+		r.emit(&r.userVars, b)
+	case href != "":
+		r.act(ActLinkedScript)
 	}
 }
 

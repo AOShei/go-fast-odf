@@ -15,6 +15,7 @@ const (
 	RefSection               // text:section-source, text:dde-source
 	RefTable                 // table:table-source
 	RefReload                // meta:auto-reload with an address
+	RefScript                // text:script with an address outside the package
 	RefForm                  // form:form's xlink:href, where a form sends its data
 	RefDataSource            // form:connection-resource, the database a form reads
 	NumRefs
@@ -30,6 +31,7 @@ var refNames = [NumRefs][2]string{
 	RefSection:    {"a linked section", "linked sections"},
 	RefTable:      {"a linked table", "linked tables"},
 	RefReload:     {"an address to reload from", "addresses to reload from"},
+	RefScript:     {"a script", "scripts"},
 	RefForm:       {"a form target", "form targets"},
 	RefDataSource: {"a data source", "data sources"},
 }

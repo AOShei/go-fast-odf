@@ -5,6 +5,14 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A script is not text** (O4): the code of a `text:script` was read
+  into its paragraph ("Before alert('x'); after.") and not counted. It is
+  now a `code` block of the stored part, `stored=macro`, `language` its
+  `script:language`, as go-fast-html stores a script, and counts in
+  `input.active_content` (read as text into the stored part); a script in
+  another file counts there as a linked script and, outside the package,
+  in `input.external_reference` ("a script"). No file of the corpus or
+  the bench sets has one.
 - **Index marks keep their entries** (O13): the entry an index mark in
   point form adds (`text:alphabetical-index-mark`, `text:toc-mark`,
   `text:user-index-mark`, its `text:string-value` after an alphabetical
