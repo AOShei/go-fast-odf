@@ -180,6 +180,15 @@ func (r *reader) inline(p *para, ru run, depth int) {
 			// An event handler outside office:event-listeners.
 			r.act(ActEvents)
 			s.Skip()
+		case ns.Presentation:
+			// The header, footer and date a drawn page names
+			// (presentation:header and the others).
+			if f := presentationField(local); f >= 0 && r.page != nil {
+				r.field(p, &ru, f)
+				s.Skip()
+				continue
+			}
+			r.inline(p, ru, s.Depth())
 		default:
 			r.inline(p, ru, s.Depth())
 		}
@@ -270,6 +279,19 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		r.ruby(p, ru)
 	case "script":
 		r.script()
+	case "page-number", "page-count":
+		// On a drawn page, its number and the number of pages, as the
+		// page shows them; in a text, what the file saved.
+		f := fieldNumber
+		if local == "page-count" {
+			f = fieldCount
+		}
+		if r.page != nil && (f == fieldNumber || r.page.template) {
+			r.field(p, &ru, f)
+			s.Skip()
+			return
+		}
+		r.inline(p, ru, s.Depth())
 	case "execute-macro":
 		r.act(ActMacroField)
 		r.inline(p, ru, s.Depth())
@@ -328,6 +350,33 @@ func (r *reader) script() {
 		r.emit(&r.userVars, b)
 	case href != "":
 		r.act(ActLinkedScript)
+	}
+}
+
+// presentationField is the field of presentation:header, footer or
+// date-time, or -1.
+func presentationField(local string) int {
+	switch local {
+	case "header":
+		return fieldHeader
+	case "footer":
+		return fieldFooter
+	case "date-time":
+		return fieldDateTime
+	}
+	return -1
+}
+
+// field writes what a field of the drawn page being read shows, or on a
+// master page the mark that stands for it.
+func (r *reader) field(p *para, ru *run, f int) {
+	v := r.page.fields[f]
+	switch {
+	case v == "":
+	case r.page.template:
+		r.literal(p, ru, v)
+	default:
+		r.text(p, ru, []byte(v))
 	}
 }
 

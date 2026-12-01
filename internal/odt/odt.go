@@ -114,10 +114,12 @@ type reader struct {
 	// pages: the body is office:drawing, whose draw:page elements are
 	// pages, not slides.
 	pages bool
-	// groupAt, while a group with no position of its own is read on a
-	// slide or page, takes the position of the first shape in it that
-	// has one.
-	groupAt *groupPos
+	// page, while a slide, a drawing's page, a master page or a notes
+	// page is read, is that page: its size, and the values of its fields.
+	page *pageInfo
+	// decls are a presentation's header, footer and date declarations,
+	// by name (fieldHeader, fieldFooter, fieldDateTime).
+	decls [3]map[string]string
 
 	deletions map[string]*deletion
 	usedDel   map[string]bool

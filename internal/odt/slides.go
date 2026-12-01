@@ -4,12 +4,111 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/order"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/style"
 )
+
+// pageInfo is the drawn page being read (a slide, a drawing's page, a
+// master page, a notes page): its size in points, for the order of its
+// shapes (zero where the file does not say), and what its fields show.
+type pageInfo struct {
+	w, h float64
+	// fields are what the header, footer, date and page-number fields
+	// show (fieldHeader and the others), or with template the marks
+	// that stand for them, filled for each slide later (fill): a master
+	// page is read once for all the slides that show it.
+	fields   [numFields]string
+	template bool
+}
+
+// The fields of a drawn page whose values the page, not the master,
+// says: its header, footer and date (presentation:header, footer,
+// date-time, from the declarations the page names), and its number and
+// the number of pages (text:page-number, text:page-count). The first
+// four are in the order of style.HFHeader and the others.
+const (
+	fieldHeader = iota
+	fieldFooter
+	fieldDateTime
+	fieldNumber
+	fieldCount
+	numFields
+)
+
+// fieldMarks stand for the fields in what a master page holds: each slide
+// puts its values in their place (fill). They are characters of a
+// private use area, which cleaning keeps, as go-fast-ooxml marks the
+// slide number of its notes master.
+var fieldMarks = [numFields]string{"\uF8F0", "\uF8F1", "\uF8F2", "\uF8F3", "\uF8F4"}
+
+// placeholderClass is the field a placeholder of a master or notes
+// master shows, by its presentation:class, and whether it is one.
+func placeholderClass(class string) (int, bool) {
+	switch class {
+	case "header":
+		return fieldHeader, true
+	case "footer":
+		return fieldFooter, true
+	case "date-time":
+		return fieldDateTime, true
+	case "page-number":
+		return fieldNumber, true
+	}
+	return 0, false
+}
+
+// maxDecls bounds the header, footer and date declarations kept.
+const maxDecls = 1 << 12
+
+// decl reads presentation:header-decl, footer-decl or date-time-decl,
+// whose Start is current: the text a slide that names it shows in its
+// header, footer or date field. A date of the current date
+// (presentation:source "current-date") is filled in when the slide is
+// shown, and has no text here.
+func (r *reader) decl(local string) {
+	s := &r.s
+	i := fieldHeader
+	switch local {
+	case "footer-decl":
+		i = fieldFooter
+	case "date-time-decl":
+		i = fieldDateTime
+	}
+	name := r.attr(ns.Presentation, "name")
+	current := r.attr(ns.Presentation, "source") == "current-date"
+	text, removed := clean.String(s.AppendText(nil), clean.Prose)
+	r.removed += removed
+	if current {
+		text = ""
+	}
+	if r.decls[i] == nil {
+		r.decls[i] = map[string]string{}
+	}
+	if _, dup := r.decls[i][name]; !dup && len(r.decls[i]) < maxDecls {
+		r.decls[i][name] = text
+	}
+}
+
+// declsOf gives the header, footer and date the current element (a
+// draw:page, a presentation:notes) shows, by the declarations it names
+// (presentation:use-header-name and the others).
+func (r *reader) declsOf() [numFields]string {
+	var f [numFields]string
+	for i, a := range [...]string{"use-header-name", "use-footer-name", "use-date-time-name"} {
+		if name, ok := r.s.Attr(ns.Presentation, a); ok {
+			f[i] = r.decls[i][string(name)]
+		}
+	}
+	return f
+}
 
 // presentation reads office:presentation, which is current, into one
 // part per slide (draw:page), or office:drawing into one part per page:
@@ -32,6 +131,12 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 			}
 			if k != xmlscan.Start || !r.alive() {
 				continue
+			}
+			if s.Space() == ns.Presentation {
+				if local := string(s.Local()); local == "header-decl" || local == "footer-decl" || local == "date-time-decl" {
+					r.decl(local)
+					continue
+				}
 			}
 			if s.Space() != ns.Draw || string(s.Local()) != "page" {
 				s.Skip()
@@ -75,18 +180,57 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 	return parts
 }
 
-// item is one thing on a slide: a frame, a shape, a group.
+// item is one thing on a slide: a frame, a shape, a group, with its
+// blocks. Its box is that of its blocks (boxOf).
 type item struct {
-	x, y   float64
 	title  bool
-	order  int
 	blocks []gofastcore.Block
+}
+
+// arrange puts a page's items in reading order, as go-fast-ooxml puts a
+// slide's: the title first, then core's order (from the top down, and
+// from the left among shapes that start beside each other; what lies
+// outside the page after what is on it; what has no place last), on a
+// page of the given size.
+func arrange(items []item, w, h float64) []gofastcore.Block {
+	var titles []gofastcore.Block
+	var rest []order.Item
+	n := 0
+	for i := range items {
+		n += len(items[i].blocks)
+		if items[i].title {
+			titles = append(titles, items[i].blocks...)
+			continue
+		}
+		rest = append(rest, orderItem(items[i].blocks, i, w, h))
+	}
+	order.Sort(rest)
+	out := make([]gofastcore.Block, 0, n)
+	out = append(out, titles...)
+	for _, it := range rest {
+		out = append(out, items[it.First].blocks...)
+	}
+	return out
 }
 
 // slideUse is what the master pages need to know of a slide read.
 type slideUse struct {
-	master  string // draw:master-page-name; "" if its objects are not shown
-	notesAt int    // where the slide's notes begin in its blocks
+	read    bool   // the slide was read (Options.Parts asked for it)
+	master  string // draw:master-page-name
+	objects bool   // it shows its master's own objects (background-objects-visible)
+	w, h    float64
+	// items are the slide's own shapes, in the order stored, put in
+	// order again with the master's placeholders.
+	items []item
+	// ownEnd and notesEnd are where the slide's own blocks end and where
+	// its notes end, before its comments.
+	ownEnd, notesEnd int
+	fields           [numFields]string // what its header, footer and date show
+	off              [style.NumHF]bool // which of them its drawing-page style switches off
+	notes            bool              // it has a notes page
+	notesFields      [numFields]string // what the notes page's header, footer and date show
+	notesOff         [style.NumHF]bool // which of them the notes page's style switches off
+	ownHF            [style.NumHF]bool // the notes page has its own header or footer
 }
 
 // slide reads draw:page: a slide, or a drawing's page.
@@ -98,14 +242,22 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 		part.Kind, what = gofastcore.PartPage, "page"
 	}
 	name := r.attr(ns.Draw, "name") // as the file gives it: used if no title names the slide
-	use := slideUse{master: r.attr(ns.Draw, "master-page-name")}
+	use := slideUse{read: true, master: r.attr(ns.Draw, "master-page-name")}
 	page := r.set.Box(r.sc, "drawing-page", r.attr(ns.Draw, "style-name"))
 	if page.BoxHidden {
 		part.Display = gofastcore.DisplayHidden
 	}
-	if page.NoMasterObjects {
-		use.master = "" // the slide does not show its master's objects
+	use.objects = !page.NoMasterObjects
+	use.off = page.HFOff
+	use.fields = r.declsOf()
+	if w, h, ok := r.set.PageSize(use.master, false); ok {
+		use.w, use.h = w, h
+		part.Width, part.Height = round(w), round(h)
 	}
+	pg := &pageInfo{w: use.w, h: use.h, fields: use.fields}
+	pg.fields[fieldNumber] = strconv.Itoa(n)
+	outer := r.page
+	r.page = pg
 	c := ctxt{}
 	var items []item
 	var notes []gofastcore.Block
@@ -113,7 +265,6 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 	// shape: it follows the page's own content and its speaker's notes
 	// (core's rule 9), as go-fast-ooxml gives PowerPoint's.
 	var comments []gofastcore.Block
-	lastX, lastY := 0.0, 0.0
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -126,20 +277,11 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 		space, local := s.Space(), string(s.Local())
 		switch {
 		case space == ns.Presentation && local == "notes":
-			var nb []gofastcore.Block
-			r.blocks(ctxt{}, &nb)
-			text, spans, hid, rest := r.flatten(nb, false)
-			if text != "" {
-				r.emit(&notes, gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Spans: spans, Display: hid,
-					Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteSpeaker}})
-			}
-			notes = append(notes, rest...)
+			notes = append(notes, r.notesPage(n, &use)...)
 		case space == ns.Draw:
-			it := item{order: len(items)}
 			class := r.attr(ns.Presentation, "class")
-			it.title = class == "title"
-			r.place(c, &it, lastX, lastY)
-			lastX, lastY = it.x, it.y
+			it := item{title: class == "title"}
+			r.drawing(c, &it.blocks)
 			for i := range it.blocks {
 				b := &it.blocks[i]
 				if b.Table != nil || b.Image != nil || b.Kind == gofastcore.KindNote || b.Kind == gofastcore.KindFootnote {
@@ -148,16 +290,20 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 				switch class {
 				case "title":
 					b.Kind, b.Level, b.Marker, b.Ordered = gofastcore.KindHeading, 1, "", false
-					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
+				case "subtitle":
+					// A subtitle is a heading of level 2, as go-fast-ooxml
+					// gives one.
+					b.Kind, b.Level, b.Marker, b.Ordered = gofastcore.KindHeading, 2, "", false
 				case "footer", "date-time", "page-number":
 					markerInText(b)
 					b.Kind, b.Level = gofastcore.KindFooter, 0
-					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
 				case "header":
 					markerInText(b)
 					b.Kind, b.Level = gofastcore.KindHeader, 0
-					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
+				default:
+					continue
 				}
+				delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
 			}
 			if len(it.blocks) > 0 {
 				items = append(items, it)
@@ -171,47 +317,134 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 			s.Skip()
 		}
 	}
-	// Reading order: the title first, then from the top down and, at one
-	// height, from the left.
-	slices.SortStableFunc(items, func(a, b item) int {
-		switch {
-		case a.title != b.title:
-			if a.title {
-				return -1
-			}
-			return 1
-		case a.y != b.y:
-			if a.y < b.y {
-				return -1
-			}
-			return 1
-		case a.x != b.x:
-			if a.x < b.x {
-				return -1
-			}
-			return 1
-		}
-		return a.order - b.order
-	})
+	r.page = outer
+	use.items = items
 	for _, it := range items {
-		if it.title && part.Name == "" {
-			for _, b := range it.blocks {
-				if b.Kind == gofastcore.KindHeading {
-					part.Name = r.label(b.Text)
-					break
-				}
+		for _, b := range it.blocks {
+			if it.title && b.Kind == gofastcore.KindHeading && part.Name == "" {
+				part.Name = r.label(b.Text)
 			}
 		}
-		part.Blocks = append(part.Blocks, it.blocks...)
 	}
-	use.notesAt = len(part.Blocks)
+	part.Blocks = arrange(items, use.w, use.h)
+	use.ownEnd = len(part.Blocks)
 	part.Blocks = append(part.Blocks, notes...)
+	use.notesEnd = len(part.Blocks)
 	part.Blocks = append(part.Blocks, comments...)
 	if part.Name == "" {
 		part.Name = r.name(name)
 	}
 	r.finish(&part, what)
 	return part, use
+}
+
+// notesPage reads presentation:notes, whose Start is current: the
+// speaker's notes of slide n, as go-fast-ooxml reads a notes page. The
+// text of every shape on it is a note of type speaker for each paragraph
+// (a list item's label in its text), in the order core's order puts the
+// shapes in; a table is a table, and a picture, a comment or a footnote
+// a block of its own. The picture of the slide (draw:page-thumbnail) and
+// the date and page number placeholders, which are filled in when the
+// notes are printed, are not read. A header or footer placeholder the
+// page has of its own is a header or footer block after the notes, its
+// fields filled as the notes page says, hidden where its style switches
+// it off. The boxes of a notes page are not the slide's: its blocks have
+// none.
+func (r *reader) notesPage(n int, use *slideUse) []gofastcore.Block {
+	s := &r.s
+	use.notes = true
+	st := r.set.Box(r.sc, "drawing-page", r.attr(ns.Draw, "style-name"))
+	use.notesOff = st.HFOff
+	use.notesFields = r.declsOf()
+	w, h, _ := r.set.PageSize(use.master, true)
+	pg := &pageInfo{w: w, h: h, fields: use.notesFields}
+	pg.fields[fieldNumber] = strconv.Itoa(n)
+	outer := r.page
+	r.page = pg
+	var items []item
+	var hf []gofastcore.Block
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		if s.Space() != ns.Draw || string(s.Local()) == "page-thumbnail" {
+			s.Skip()
+			continue
+		}
+		class := r.attr(ns.Presentation, "class")
+		if f, ok := placeholderClass(class); ok {
+			if f == fieldDateTime || f == fieldNumber {
+				s.Skip()
+				continue
+			}
+			var blocks []gofastcore.Block
+			r.drawing(ctxt{}, &blocks)
+			kind := gofastcore.KindFooter
+			if f == fieldHeader {
+				kind = gofastcore.KindHeader
+			}
+			for _, b := range furniture(blocks, kind) {
+				if use.notesOff[f] {
+					whole(&b, gofastcore.DisplayHidden)
+				}
+				hf = append(hf, b)
+				use.ownHF[f] = true
+			}
+			continue
+		}
+		it := item{}
+		r.drawing(ctxt{}, &it.blocks)
+		if len(it.blocks) > 0 {
+			items = append(items, it)
+		}
+	}
+	r.page = outer
+	out := arrange(items, w, h)
+	kept := out[:0]
+	for _, b := range out {
+		switch {
+		case b.Kind == gofastcore.KindThematicBreak:
+			// A break in the notes is not one in the document.
+			r.budget.Return(cost(&b))
+			continue
+		case b.Table == nil && b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote:
+			markerInText(&b)
+			b.Kind, b.Level = gofastcore.KindNote, 0
+			b.Attrs = map[string]string{gofastcore.AttrNoteType: gofastcore.NoteSpeaker}
+		}
+		kept = append(kept, b)
+	}
+	kept = append(kept, hf...)
+	for i := range kept {
+		kept[i].Loc.BBox = gofastcore.Rect{} // a printed page's places are not the slide's
+	}
+	return kept
+}
+
+// furniture gives blocks of a header or footer placeholder as blocks of
+// that kind: paragraphs with their labels in their text, a table as one
+// block of tab-separated lines; pictures and notes stay as they are.
+func furniture(blocks []gofastcore.Block, kind gofastcore.Kind) []gofastcore.Block {
+	out := blocks[:0]
+	for _, b := range blocks {
+		switch {
+		case b.Table != nil:
+			if b = furnitureTable(b, kind); b.Text == "" {
+				continue
+			}
+		case b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote:
+			markerInText(&b)
+			b.Kind, b.Level = kind, 0
+			delete(b.Attrs, gofastcore.AttrStyle)
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 // defaultSlideHeight is the height, in points, of LibreOffice's default
@@ -235,21 +468,55 @@ func SetMaxRepeatedForTest(n int64) (restore func()) {
 	return func() { maxRepeated = old }
 }
 
-// addMasters reads the text the slides' master pages show of their own
-// and gives it on every slide that uses the master and shows its objects
-// (presentation:background-objects-visible), before that slide's notes.
-// A hidden slide's copy is hidden with the slide. Placeholders on a
-// master are not content.
+// masterPage is what a master page puts on the slides that use it.
+type masterPage struct {
+	// own is its own text and pictures, in reading order: on every
+	// slide that shows its objects, before the slide's notes.
+	own []gofastcore.Block
+	// placeholders are its header, footer, date and number
+	// placeholders, their fields marked, read with the slide's own
+	// shapes once filled; notesOwn and notesPlaceholders the notes
+	// master's text and its header and footer, after each notes page.
+	placeholders, notesPlaceholders []placeholder
+	notesOwn                        []gofastcore.Block
+}
+
+// placeholder is a block of a placeholder of a master page, the field
+// it shows by its class (fieldHeader and the others).
+type placeholder struct {
+	field int
+	block gofastcore.Block
+}
+
+// addMasters reads what the slides' master pages show and gives it on
+// every slide that uses the master:
+//   - its own text and pictures, on a slide that shows its objects
+//     (presentation:background-objects-visible), before the slide's
+//     notes, as go-fast-ooxml gives a layout's and master's own text;
+//   - its footer, date and page-number placeholders (a header one too),
+//     filled as the slide says (the footer and date the slide names, its
+//     number, the number of slides), read with the slide's own shapes
+//     in reading order, with the reason hidden where the slide's
+//     drawing-page style switches them off (presentation:display-footer
+//     and the others);
+//   - after a slide's notes, the notes master's header and footer
+//     placeholders (but one the notes page has of its own) and its own
+//     text, filled as the notes page says, as go-fast-ooxml gives the
+//     notes master's.
 //
-// The master's text is read, and charged to the text budget, once; each
-// further copy is charged again, and the copies over the presentation
-// are bounded by maxRepeated: each slide past that says so, the first
-// with the number of slides left without their copy. What bounds left
-// out of a master's own content is said on each slide given it.
+// A hidden slide's copy is hidden with the slide. The master's
+// placeholders for the title, the outline and the like hold no content.
+//
+// The master's own text is read, and charged to the text budget, once;
+// each further copy, and every placeholder and notes block given, is
+// charged again, and the blocks repeated over the presentation are
+// bounded by maxRepeated: each slide past that says so, the first with
+// the number of slides left without their copy. What bounds left out of
+// a master's own content is said on each slide given it.
 func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 	want := map[string]int{}
 	for i, u := range uses {
-		if _, ok := want[u.master]; u.master != "" && !ok {
+		if _, ok := want[u.master]; u.read && u.master != "" && !ok {
 			want[u.master] = i
 		}
 	}
@@ -264,43 +531,108 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 	r.pkg.NoteCuts("styles.xml", &r.s.Stats)
 	r.s.Release()
 	r.s = saved
-	costs := map[string]int{}
-	for name, blocks := range masters {
-		for i := range blocks {
-			costs[name] += int(cost(&blocks[i]))
-		}
-	}
 	left := maxRepeated
 	full := false
 	var skipped []int // slides whose copy is left out
 	said := map[string]bool{}
+	count := strconv.Itoa(len(parts))
 	for i, u := range uses {
-		blocks := masters[u.master]
-		if len(blocks) == 0 || i >= len(parts) {
+		m := masters[u.master]
+		if m == nil || !u.read || i >= len(parts) {
 			continue
 		}
 		p := &parts[i]
-		switch n := int64(len(blocks)); {
+		number := strconv.Itoa(p.Number)
+		// The placeholders, filled as the slide says.
+		vals := u.fields
+		vals[fieldNumber], vals[fieldCount] = number, count
+		var shown []item
+		need := 0
+		for _, ph := range m.placeholders {
+			if b, ok := fill(ph.block, vals); ok {
+				if u.off[ph.field] {
+					whole(&b, gofastcore.DisplayHidden)
+				}
+				shown = append(shown, item{blocks: []gofastcore.Block{b}})
+				need += int(cost(&b))
+			}
+		}
+		var own []gofastcore.Block
+		if u.objects {
+			// A page-number field in the master's own text shows the
+			// slide's number.
+			for _, b := range m.own {
+				if b, ok := fill(b, vals); ok {
+					own = append(own, b)
+				}
+			}
+		}
+		var notes []gofastcore.Block
+		if u.notes {
+			nvals := u.notesFields
+			nvals[fieldNumber], nvals[fieldCount] = number, count
+			for _, b := range m.notesOwn {
+				if b, ok := fill(b, nvals); ok {
+					notes = append(notes, b)
+					need += int(cost(&b))
+				}
+			}
+			for _, ph := range m.notesPlaceholders {
+				if u.ownHF[ph.field] {
+					continue // the notes page has its own
+				}
+				if b, ok := fill(ph.block, nvals); ok {
+					if u.notesOff[ph.field] {
+						whole(&b, gofastcore.DisplayHidden)
+					}
+					notes = append(notes, b)
+					need += int(cost(&b))
+				}
+			}
+		}
+		n := int64(len(shown) + len(notes))
+		first := want[u.master] == i
+		if !first {
+			n += int64(len(own))
+			for j := range own {
+				need += int(cost(&own[j]))
+			}
+		}
+		switch {
+		case n == 0 && len(own) == 0:
+			continue
 		case full:
 			continue
-		case want[u.master] == i:
-			// The first copy was charged when the master was read.
 		case left < n:
 			skipped = append(skipped, i)
 			continue
-		case !r.budget.Take(costs[u.master]):
+		case !r.budget.Take(need):
 			p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, textCut)
 			r.stopped, full = true, true
 			continue
 		default:
 			left -= n
 		}
-		p.Blocks = slices.Insert(p.Blocks, min(u.notesAt, len(p.Blocks)), repeated(blocks)...)
+		blocks := p.Blocks
+		slideOwn := blocks[:u.ownEnd]
+		if len(shown) > 0 {
+			// The placeholders are read with the slide's own shapes.
+			slideOwn = arrange(append(slices.Clip(u.items), shown...), u.w, u.h)
+		}
+		out := make([]gofastcore.Block, 0, len(blocks)+len(shown)+len(own)+len(notes))
+		out = append(out, slideOwn...)
+		out = append(out, repeated(own)...) // filled copies: their Images are the master's
+		out = append(out, blocks[u.ownEnd:u.notesEnd]...)
+		out = append(out, notes...)
+		out = append(out, blocks[u.notesEnd:]...)
+		p.Blocks = out
 		p.Warnings = slices.DeleteFunc(p.Warnings, func(w gofastcore.Warning) bool { return w.Code == gofastcore.WarnPartNoText })
 		// What bounds left out of the master is left out of every slide
 		// that shows it.
-		r.heldHits[p.Number] = mergeHits(r.heldHits[p.Number], lostIn[u.master])
-		said[u.master] = true
+		if len(own) > 0 {
+			r.heldHits[p.Number] = mergeHits(r.heldHits[p.Number], lostIn[u.master])
+			said[u.master] = true
+		}
 		p.Finish()
 	}
 	// Said on each slide it concerns, so that a slide read on its own
@@ -329,6 +661,65 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 	}
 }
 
+// fill returns a block of a master page with the values of its fields
+// in place of their marks (fieldMarks), its spans moved with the text,
+// as go-fast-ooxml fills its notes master's slide number; false for one
+// left with no text. A picture or a table is given as it is.
+func fill(b gofastcore.Block, vals [numFields]string) (gofastcore.Block, bool) {
+	if b.Image != nil || b.Table != nil {
+		return b, true
+	}
+	text := b.Text
+	if strings.IndexFunc(text, isMark) < 0 {
+		return b, true
+	}
+	spans := slices.Clone(b.Spans)
+	for f := numFields - 1; f >= 0; f-- {
+		mark, val := fieldMarks[f], vals[f]
+		for at := strings.LastIndex(text, mark); at >= 0; at = strings.LastIndex(text[:at], mark) {
+			end := at + len(mark)
+			text = text[:at] + val + text[end:]
+			grow := len(val) - len(mark)
+			for j := range spans {
+				sp := &spans[j]
+				sp.Start = moved(sp.Start, at, end, grow)
+				sp.End = moved(sp.End, at, end, grow)
+			}
+		}
+	}
+	// The values may leave white space at the ends, or nothing.
+	from := len(text) - len(strings.TrimLeftFunc(text, isSpace))
+	to := len(strings.TrimRightFunc(text, isSpace))
+	if from >= to {
+		return b, false
+	}
+	b.Text = text[from:to]
+	b.Spans = gofastcore.AppendSpansIn(spans[:0], spans, from, to, b.Text)
+	if len(b.Spans) == 0 {
+		b.Spans = nil
+	}
+	return b, true
+}
+
+// isMark reports whether c is one of fieldMarks.
+func isMark(c rune) bool { return c >= 0xF8F0 && c <= 0xF8F4 }
+
+// isSpace is white space as core's text conventions mean it.
+func isSpace(c rune) bool { return unicode.IsSpace(c) }
+
+// moved returns where the place n of a text is once the bytes from at to
+// end are replaced by grow more: after them it moves by grow, within them
+// it goes to their start.
+func moved(n, at, end, grow int) int {
+	switch {
+	case n >= end:
+		return n + grow
+	case n > at:
+		return at
+	}
+	return n
+}
+
 // repeated copies blocks a master puts on a slide. A picture gets an
 // Image of its own on each slide, so that its bytes can be left with the
 // first block that shows it and taken from the others.
@@ -344,10 +735,8 @@ func repeated(from []gofastcore.Block) []gofastcore.Block {
 	return out
 }
 
-// slideMasters reads the master pages named in want from styles.xml,
-// with the heights of their page layouts, into the blocks of their own
-// text and pictures.
-func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[string][]gofastcore.Block, map[string][]capHit) {
+// slideMasters reads the master pages named in want from styles.xml.
+func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[string]*masterPage, map[string][]capHit) {
 	if !r.pkg.Has("styles.xml") {
 		return nil, nil
 	}
@@ -359,9 +748,7 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 	defer c.Close()
 	r.sc = style.Styles
 	defer func() { r.sc = style.Content }()
-	heights := map[string]float64{}
-	layout := ""
-	out := map[string][]gofastcore.Block{}
+	out := map[string]*masterPage{}
 	s := &r.s
 	for {
 		k := s.Next()
@@ -375,14 +762,8 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 		switch {
 		case space == ns.Office && local == "body":
 			return out, lost // a flat file: the master pages came before
-		case space == ns.Office && s.Depth() == 2 && local != "automatic-styles" && local != "master-styles":
+		case space == ns.Office && s.Depth() == 2 && local != "master-styles":
 			s.Skip()
-		case space == ns.Style && local == "page-layout":
-			layout = r.attr(ns.Style, "name")
-		case space == ns.Style && local == "page-layout-properties":
-			if h, ok := r.length(ns.FO, "page-height"); ok && h > 0 && layout != "" && len(heights) < 1<<12 {
-				heights[layout] = h
-			}
 		case space == ns.Style && local == "master-page":
 			name := r.attr(ns.Style, "name")
 			_, wanted := want[name]
@@ -391,20 +772,13 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 				s.Skip()
 				continue
 			}
-			h, ok := heights[r.attr(ns.Style, "page-layout-name")]
-			if !ok {
-				h = defaultSlideHeight
-				if r.pages {
-					h = defaultPageHeight
-				}
-			}
 			// What bounds leave out of a master is said on the slides
 			// that show it.
 			// What is lost once for the document (an embedded document,
 			// a picture) stays with the document.
 			outer := r.hits
 			r.hits = nil
-			out[name] = r.masterItems(h)
+			out[name] = r.masterItems(name)
 			for _, hit := range r.hits {
 				if caps[hit.id].once {
 					outer = mergeHits(outer, []capHit{hit})
@@ -422,10 +796,24 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 }
 
 // masterItems reads the children of a style:master-page: the shapes that
-// are not placeholders, as header text if they start in the upper half
-// of the slide and footer text if in the lower, in reading order.
-func (r *reader) masterItems(height float64) []gofastcore.Block {
+// are not placeholders, as header text if they stand in the upper half
+// of the page and footer text if in the lower, as go-fast-ooxml gives a
+// master's, in reading order; its header, footer, date and page-number
+// placeholders, their fields marked; and its notes master
+// (presentation:notes). The other placeholders (title, outline, and the
+// like) hold no content.
+func (r *reader) masterItems(name string) *masterPage {
 	s := &r.s
+	m := &masterPage{}
+	w, h, ok := r.set.PageSize(name, false)
+	if !ok {
+		w, h = 0, defaultSlideHeight
+		if r.pages {
+			h = defaultPageHeight
+		}
+	}
+	outer := r.page
+	r.page = &pageInfo{w: w, h: h, fields: fieldMarks, template: true}
 	var items []item
 	depth := s.Depth()
 	for {
@@ -436,49 +824,127 @@ func (r *reader) masterItems(height float64) []gofastcore.Block {
 		if k != xmlscan.Start || !r.alive() {
 			continue
 		}
-		if s.Space() != ns.Draw || r.attr(ns.Presentation, "class") != "" || r.attr(ns.Presentation, "placeholder") == "true" {
-			s.Skip() // notes master, placeholders, forms
-			continue
-		}
-		it := item{order: len(items)}
-		r.place(ctxt{}, &it, 0, 0)
-		kind := gofastcore.KindHeader
-		if it.y >= height/2 {
-			kind = gofastcore.KindFooter
-		}
-		for i := range it.blocks {
-			b := &it.blocks[i]
-			if b.Table != nil || b.Image != nil || b.Kind == gofastcore.KindNote || b.Kind == gofastcore.KindFootnote {
+		switch {
+		case s.Space() == ns.Presentation && string(s.Local()) == "notes":
+			r.notesMaster(name, m)
+		case s.Space() != ns.Draw:
+			s.Skip() // forms
+		default:
+			class := r.attr(ns.Presentation, "class")
+			if f, ok := placeholderClass(class); ok {
+				m.placeholders = append(m.placeholders, r.placeholderItems(f, false)...)
 				continue
 			}
-			markerInText(b)
-			b.Kind, b.Level = kind, 0
-			delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
+			if class != "" || r.attr(ns.Presentation, "placeholder") == "true" {
+				s.Skip() // the title, the outline and the like
+				continue
+			}
+			it := item{}
+			r.drawing(ctxt{}, &it.blocks)
+			byPlace(it.blocks, h)
+			if len(it.blocks) > 0 {
+				items = append(items, it)
+			}
 		}
+	}
+	r.page = outer
+	m.own = arrange(items, w, h)
+	return m
+}
+
+// placeholderItems reads a header, footer, date or page-number
+// placeholder of a master or notes master, whose Start is current, as
+// blocks of a header (one for a header) or footer, their fields marked.
+// Each is charged when a slide is given it: what reading charged is
+// given back.
+func (r *reader) placeholderItems(field int, paper bool) []placeholder {
+	var blocks []gofastcore.Block
+	r.drawing(ctxt{}, &blocks)
+	kind := gofastcore.KindFooter
+	if field == fieldHeader {
+		kind = gofastcore.KindHeader
+	}
+	var out []placeholder
+	for _, b := range furniture(blocks, kind) {
+		r.budget.Return(cost(&b))
+		if paper {
+			b.Loc.BBox = gofastcore.Rect{}
+		}
+		out = append(out, placeholder{field: field, block: b})
+	}
+	return out
+}
+
+// notesMaster reads the presentation:notes of a master page, whose Start
+// is current: its header and footer placeholders, and its own text, as a
+// header in the upper half of the notes page and a footer in the lower,
+// as go-fast-ooxml reads a notes master. Its date and page number, which
+// are filled in when the notes are printed, the picture of the slide and
+// the notes placeholder are not read. Each is charged when a slide's
+// notes are given it.
+func (r *reader) notesMaster(name string, m *masterPage) {
+	s := &r.s
+	w, h, ok := r.set.PageSize(name, true)
+	if !ok {
+		w, h = 0, defaultPageHeight
+	}
+	outer := r.page
+	r.page = &pageInfo{w: w, h: h, fields: fieldMarks, template: true}
+	var items []item
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		if s.Space() != ns.Draw {
+			s.Skip()
+			continue
+		}
+		class := r.attr(ns.Presentation, "class")
+		if f, ok := placeholderClass(class); ok && (f == fieldHeader || f == fieldFooter) {
+			m.notesPlaceholders = append(m.notesPlaceholders, r.placeholderItems(f, true)...)
+			continue
+		}
+		if class != "" || r.attr(ns.Presentation, "placeholder") == "true" {
+			s.Skip()
+			continue
+		}
+		it := item{}
+		r.drawing(ctxt{}, &it.blocks)
+		byPlace(it.blocks, h)
 		if len(it.blocks) > 0 {
 			items = append(items, it)
 		}
 	}
-	slices.SortStableFunc(items, func(a, b item) int {
-		switch {
-		case a.y != b.y:
-			if a.y < b.y {
-				return -1
-			}
-			return 1
-		case a.x != b.x:
-			if a.x < b.x {
-				return -1
-			}
-			return 1
-		}
-		return a.order - b.order
-	})
-	var out []gofastcore.Block
-	for _, it := range items {
-		out = append(out, it.blocks...)
+	r.page = outer
+	for _, b := range arrange(items, w, h) {
+		r.budget.Return(cost(&b))
+		b.Loc.BBox = gofastcore.Rect{} // a printed page's places are not the slide's
+		m.notesOwn = append(m.notesOwn, b)
 	}
-	return out
+}
+
+// byPlace makes the text of a shape of a master its header, if the
+// middle of its box is in the upper half of a page of height h, or its
+// footer, as go-fast-ooxml makes a master's.
+func byPlace(blocks []gofastcore.Block, h float64) {
+	kind := gofastcore.KindFooter
+	if box, boxed := boxOf(blocks); boxed && (box.Y0+box.Y1)/2 < h/2 {
+		kind = gofastcore.KindHeader
+	}
+	for i := range blocks {
+		b := &blocks[i]
+		if b.Table != nil || b.Image != nil || b.Kind == gofastcore.KindNote || b.Kind == gofastcore.KindFootnote {
+			continue
+		}
+		markerInText(b)
+		b.Kind, b.Level = kind, 0
+		delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
+	}
 }
 
 // markerInText puts a block's label into its text, for a block that
@@ -489,58 +955,4 @@ func markerInText(b *gofastcore.Block) {
 	}
 	b.MarkerInText()
 	b.Ordered = false
-}
-
-// position reads where the current shape stands: svg:x and svg:y, or
-// for a line, connector or measure, which have none, its start point
-// (svg:x1, svg:y1). A coordinate not given keeps the one passed in; ok
-// reports whether either was given.
-func (r *reader) position(x, y float64) (float64, float64, bool) {
-	ok := false
-	if v, found := r.length(ns.SVG, "x"); found {
-		x, ok = v, true
-	} else if v, found := r.length(ns.SVG, "x1"); found {
-		x, ok = v, true
-	}
-	if v, found := r.length(ns.SVG, "y"); found {
-		y, ok = v, true
-	} else if v, found := r.length(ns.SVG, "y1"); found {
-		y, ok = v, true
-	}
-	return x, y, ok
-}
-
-// place reads the drawing element whose Start is current, as an item at
-// x, y: where it stands, or for a group with no position of its own (as
-// LibreOffice writes them) where the first shape in it with one stands.
-func (r *reader) place(c ctxt, it *item, x, y float64) {
-	var ok bool
-	it.x, it.y, ok = r.position(x, y)
-	group := !ok && string(r.s.Local()) == "g"
-	if group {
-		r.groupAt = &groupPos{x: x, y: y}
-	}
-	r.drawing(c, &it.blocks)
-	if group {
-		if r.groupAt.found {
-			it.x, it.y = r.groupAt.x, r.groupAt.y
-		}
-		r.groupAt = nil
-	}
-}
-
-// groupPos is the position of the first shape with one met in a group
-// being read.
-type groupPos struct {
-	x, y  float64
-	found bool
-}
-
-// length reads a length attribute in points.
-func (r *reader) length(space xmlscan.Space, local string) (float64, bool) {
-	v, ok := r.s.Attr(space, local)
-	if !ok {
-		return 0, false
-	}
-	return style.Length(string(v))
 }

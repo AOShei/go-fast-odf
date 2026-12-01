@@ -40,7 +40,10 @@ func TestFormulaNoValue(t *testing.T) {
 
 // Text a master page shows of its own is given on every slide that uses
 // it and shows its objects; a hidden slide's copy is hidden with it; its
-// placeholders are not content.
+// title and outline placeholders are not content. Its page-number
+// placeholder shows each slide's number, on a slide that does not show
+// the master's objects too, and its footer placeholder shows the footer
+// the slide names (none here).
 func TestMasterPageText(t *testing.T) {
 	auto := `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`
 	hidden := `<style:style style:name="dp-hidden" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="hidden"/></style:style>` +
@@ -52,8 +55,8 @@ func TestMasterPageText(t *testing.T) {
 	master := `<style:master-page style:name="Default" style:page-layout-name="PM1">` +
 		frame(`presentation:class="title" svg:y="1cm"`, "Click to add Title") +
 		frame(`presentation:class="outline" svg:y="5cm"`, "Click to add Text") +
-		frame(`presentation:class="footer" svg:y="18cm"`, "Master footer") +
-		frame(`presentation:class="page-number" svg:y="18cm"`, "&lt;number&gt;") +
+		frame(`presentation:class="footer" svg:y="18cm"`, "<presentation:footer/>") +
+		frame(`presentation:class="page-number" svg:y="18cm"`, "<text:page-number>&lt;number&gt;</text:page-number>") +
 		frame(`svg:x="20cm" svg:y="18cm"`, "ACME Ltd") +
 		frame(`svg:x="1cm" svg:y="0.5cm"`, "Confidential") +
 		`<presentation:notes><draw:frame presentation:class="notes"><draw:text-box><text:p>Notes master</text:p></draw:text-box></draw:frame></presentation:notes>` +
@@ -72,21 +75,25 @@ func TestMasterPageText(t *testing.T) {
 	}
 	check(t, doc.Parts[0].Blocks, `
 paragraph{hidden} one
+footer{hidden} 1
 header{hidden} Confidential
 footer{hidden} ACME Ltd
 note{hidden} notes one`)
 	check(t, doc.Parts[1].Blocks, `
 paragraph two
+footer 2
 header Confidential
 footer ACME Ltd
 note notes two`)
 	check(t, doc.Parts[2].Blocks, `
 paragraph three
+footer 3
 header Confidential
 footer ACME Ltd
 note notes three`)
 	check(t, doc.Parts[3].Blocks, `
 paragraph four
+footer 4
 note notes four`)
 	if err := doc.Validate(); err != nil {
 		t.Error(err)

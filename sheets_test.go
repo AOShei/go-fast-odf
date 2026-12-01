@@ -219,7 +219,8 @@ paragraph Upper right
 paragraph Lower left
 paragraph Shape ghost
 footer Footer text
-note Say hello./Then go on.`)
+note Say hello.
+note Then go on.`)
 	if s1.Blocks[6].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteSpeaker {
 		t.Errorf("notes %+v", s1.Blocks[6])
 	}

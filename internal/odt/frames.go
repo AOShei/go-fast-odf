@@ -17,6 +17,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/order"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/odpkg"
@@ -39,11 +40,27 @@ var mimeByExt = map[string]string{
 
 // drawing reads a drawing element whose Start is current: a frame, a
 // group, a link around drawings, or a shape, whose text is read as blocks.
+// On a slide or a drawing's page (r.page), each block has the box of the
+// shape it comes from (Loc.BBox), as go-fast-ooxml gives it, and the
+// shapes of a group are read in the order core's order puts them in.
 func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
-	if g := r.groupAt; g != nil && !g.found {
-		g.x, g.y, g.found = r.position(g.x, g.y)
+	start := len(*dst)
+	var box gofastcore.Rect
+	boxed := false
+	if r.page != nil {
+		box, boxed = r.shapeBox()
 	}
+	defer func() {
+		if !boxed {
+			return
+		}
+		for i := start; i < len(*dst); i++ {
+			if b := &(*dst)[i]; b.Loc.BBox == (gofastcore.Rect{}) {
+				b.Loc.BBox = box
+			}
+		}
+	}()
 	// A shape not displayed, by its own attribute or its layer's.
 	if r.attr(ns.Draw, "display") == "none" || r.set.LayerHidden(r.attr(ns.Draw, "layer")) {
 		c.hidden |= gofastcore.DisplayHidden
@@ -63,7 +80,11 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 		}
 		r.drawChildren(c, dst)
 	case "g":
-		r.drawChildren(c, dst)
+		if r.page != nil {
+			r.groupInOrder(c, dst)
+		} else {
+			r.drawChildren(c, dst)
+		}
 	case "control":
 		r.placeControl(c, dst)
 	case "image":
@@ -89,6 +110,42 @@ func (r *reader) drawChildren(c ctxt, dst *[]gofastcore.Block) {
 				r.blockAt(c, dst)
 			}
 		}
+	}
+}
+
+// groupInOrder reads the shapes of a group (draw:g), whose Start is
+// current, on a slide or a page, and gives their blocks in the order core's
+// order puts the shapes in, as go-fast-ooxml reads a group: from the top
+// down and from the left, by their boxes.
+func (r *reader) groupInOrder(c ctxt, dst *[]gofastcore.Block) {
+	s := &r.s
+	var shapes [][]gofastcore.Block
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		var one []gofastcore.Block
+		if s.Space() == ns.Draw {
+			r.drawing(c, &one)
+		} else {
+			r.blockAt(c, &one)
+		}
+		if len(one) > 0 {
+			shapes = append(shapes, one)
+		}
+	}
+	items := make([]order.Item, len(shapes))
+	for i, sh := range shapes {
+		items[i] = orderItem(sh, i, r.page.w, r.page.h)
+	}
+	order.Sort(items)
+	for _, it := range items {
+		*dst = append(*dst, shapes[it.First]...)
 	}
 }
 

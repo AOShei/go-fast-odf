@@ -11,6 +11,7 @@
 package style
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,10 +67,25 @@ type Style struct {
 	listStyle string
 	hasList   bool
 	master    string
-	boxHidden Tri // On: the sheet or slide is hidden
-	noBgObj   Tri // On: the slide does not show its master's objects
+	boxHidden Tri        // On: the sheet or slide is hidden
+	noBgObj   Tri        // On: the slide does not show its master's objects
+	hf        [NumHF]Tri // Off: the page does not show its header, footer, date or number
 	name      string
 }
+
+// The header and footer fields of a slide, a drawing's page or a notes
+// page that its drawing-page style switches on or off
+// (presentation:display-header and the others).
+const (
+	HFHeader = iota
+	HFFooter
+	HFDateTime
+	HFPageNumber
+	NumHF
+)
+
+// hfAttrs are the drawing-page properties that switch them.
+var hfAttrs = [NumHF]string{"display-header", "display-footer", "display-date-time", "display-page-number"}
 
 // Resolved is a style with everything it inherits applied.
 type Resolved struct {
@@ -95,6 +111,11 @@ type Resolved struct {
 	// does not show the objects of its master page
 	// (presentation:background-objects-visible="false").
 	NoMasterObjects bool
+	// HFOff says, for each of the header, footer, date and page number
+	// (HFHeader and the others), that a drawing-page style declares its
+	// page does not show it (presentation:display-footer="false" and the
+	// others).
+	HFOff [NumHF]bool
 	// HorizontalLine says the style is, or inherits from, LibreOffice's
 	// "Horizontal Line" paragraph style.
 	HorizontalLine bool
@@ -159,9 +180,14 @@ type Set struct {
 	// hiddenLayers are the drawing layers that are not displayed.
 	hiddenLayers map[string]bool
 	cache        map[cacheKey]Resolved
-	count        int
-	Truncated    bool // more styles than MaxStyles; the rest were left out
-	Damaged      bool // a stream's styles could not be read to their end
+	// layouts are the page sizes of the page layouts, in points, and
+	// masters the page layouts of the master pages and of their notes
+	// masters.
+	layouts   map[string][2]float64
+	masters   map[string][2]string
+	count     int
+	Truncated bool // more styles than MaxStyles; the rest were left out
+	Damaged   bool // a stream's styles could not be read to their end
 	// Macros and Events count the modules of macros and the event
 	// handlers that office:scripts and office:event-listeners hold, in
 	// styles.xml and before the body of content.xml (CountActive).
@@ -232,7 +258,7 @@ func Get() *Set {
 // Release empties the set and makes it free for Get. Nothing may use the
 // set, or anything it returned by pointer (a *ListStyle), after.
 func (set *Set) Release() {
-	if set.count > maxPooled || len(set.cache) > maxPooled || len(set.hiddenLayers) > maxPooled {
+	if set.count > maxPooled || len(set.cache) > maxPooled || len(set.hiddenLayers) > maxPooled || len(set.layouts) > maxPooled || len(set.masters) > maxPooled {
 		return
 	}
 	clear(set.common.styles)
@@ -244,6 +270,8 @@ func (set *Set) Release() {
 	clear(set.defaults)
 	clear(set.hiddenLayers)
 	clear(set.cache)
+	clear(set.layouts)
+	clear(set.masters)
 	set.outline = nil
 	set.count = 0
 	set.Truncated, set.Damaged, set.Macros, set.Events = false, false, 0, 0
@@ -262,7 +290,50 @@ func New() *Set {
 
 		hiddenLayers: map[string]bool{},
 		cache:        map[cacheKey]Resolved{},
+		layouts:      map[string][2]float64{},
+		masters:      map[string][2]string{},
 	}
+}
+
+// readMaster reads the page layouts a style:master-page, whose Start is
+// current, and its notes master (presentation:notes) name, and reads past
+// it.
+func (set *Set) readMaster(s *xmlscan.Scanner) {
+	name := string(attr(s, ns.Style, "name"))
+	m := [2]string{string(attr(s, ns.Style, "page-layout-name"))}
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k == xmlscan.Start && s.Depth() == depth+1 && s.Space() == ns.Presentation && string(s.Local()) == "notes" {
+			m[1] = string(attr(s, ns.Style, "page-layout-name"))
+		}
+		if k == xmlscan.Start {
+			s.Skip()
+		}
+	}
+	if _, ok := set.masters[name]; !ok && len(set.masters) < MaxStyles {
+		set.masters[name] = m
+	}
+}
+
+// PageSize returns the size in points of the pages of a master page (a
+// slide, a drawing's page), or with notes of its notes pages, as its page
+// layout gives it (fo:page-width, fo:page-height); ok is false where the
+// file does not say.
+func (set *Set) PageSize(master string, notes bool) (w, h float64, ok bool) {
+	m, found := set.masters[master]
+	if !found {
+		return 0, 0, false
+	}
+	i := 0
+	if notes {
+		i = 1
+	}
+	size, ok := set.layouts[m[i]]
+	return size[0], size[1], ok
 }
 
 // ReadStyles reads styles.xml. A package without one has only the styles
@@ -288,6 +359,7 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 	var cur *Style
 	var list *ListStyle
+	var layout string // the style:page-layout being read
 	where := &set.common
 	for {
 		k := s.Next()
@@ -381,9 +453,30 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 							cur.boxHidden = On
 						}
 					}
+					if local == "drawing-page-properties" {
+						for i, a := range hfAttrs {
+							if v, ok := s.Attr(ns.Presentation, a); ok {
+								cur.hf[i] = On
+								if string(v) == "false" {
+									cur.hf[i] = Off
+								}
+							}
+						}
+					}
+				}
+			case "page-layout":
+				layout = string(attr(s, ns.Style, "name"))
+			case "page-layout-properties":
+				w, okw := Length(string(attr(s, ns.FO, "page-width")))
+				h, okh := Length(string(attr(s, ns.FO, "page-height")))
+				if layout != "" && okw && okh && w > 0 && h > 0 && len(set.layouts) < MaxStyles {
+					set.layouts[layout] = [2]float64{w, h}
 				}
 			case "master-page":
-				s.Skip() // the content of a master page is read by the body reader
+				// The content of a master page is read by the body reader;
+				// here only the page layouts of the master and of its notes
+				// master.
+				set.readMaster(s)
 			}
 		case ns.Draw:
 			if local == "layer" && len(set.hiddenLayers) < MaxStyles {
@@ -570,8 +663,18 @@ func percent(v string) (float64, bool) {
 }
 
 // Length converts a length ("12pt", "0.5cm", "3mm", "1in", "16px", "1pc")
-// to points.
+// to points. A length is not negative.
 func Length(v string) (float64, bool) {
+	f, ok := Coordinate(v)
+	if !ok || f < 0 {
+		return 0, false
+	}
+	return f, true
+}
+
+// Coordinate converts a coordinate ("-0.5cm", "12pt") to points, as Length
+// does, a negative one too: a shape may start left of or above its page.
+func Coordinate(v string) (float64, bool) {
 	v = strings.TrimSpace(v)
 	units := []struct {
 		suffix string
@@ -580,7 +683,7 @@ func Length(v string) (float64, bool) {
 	for _, u := range units {
 		if strings.HasSuffix(v, u.suffix) {
 			f, err := strconv.ParseFloat(strings.TrimSpace(v[:len(v)-len(u.suffix)]), 64)
-			if err != nil || f != f || f < 0 {
+			if err != nil || f != f || math.IsInf(f, 0) {
 				return 0, false
 			}
 			return f * u.pt, true
@@ -718,6 +821,11 @@ func apply(r *Resolved, st *Style) {
 	}
 	if st.noBgObj != Unset {
 		r.NoMasterObjects = st.noBgObj == On
+	}
+	for i, v := range st.hf {
+		if v != Unset {
+			r.HFOff[i] = v == Off
+		}
 	}
 }
 

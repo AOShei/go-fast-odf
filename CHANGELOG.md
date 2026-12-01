@@ -5,6 +5,42 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Slides and drawing pages read as go-fast-ooxml reads .pptx slides**
+  (O3, O7, O8, O9; one change, the four share the reading of a page):
+  - **Size and boxes** (O7): a slide or page has `Width` and `Height` in
+    points from its master's page layout, and every block from a shape
+    has `Loc.BBox`, the shape's box in points, from `svg:x/y/width/height`,
+    `draw:transform` (its upright box once turned, scaled, skewed, moved)
+    or a line's two ends; a group has its shapes' box. Notes pages give
+    no boxes (their places are not the slide's).
+  - **Reading order** (O8): the title first, then go-fast-core's `order`
+    by the boxes, as go-fast-ooxml and go-fast-msbin order slides (shapes
+    that start beside each other from the left; a group as one thing,
+    its shapes ordered within; off the slide after on it; no place last).
+    It was the exact `svg:y`, then `svg:x`, and a shape with no place took
+    the place of the one before.
+  - **Footer, date and page number** (O3): the footer, date-time and
+    page-number placeholders of a slide's master are given on each slide
+    as `footer` blocks (a header placeholder as `header`), filled with
+    the footer and fixed date the slide names
+    (`presentation:footer-decl`, `date-time-decl`), its number and the
+    number of slides, read with the slide's own shapes, and `hidden`
+    where the slide's drawing-page style switches them off
+    (`presentation:display-footer="false"` and the others). They were
+    lost: the footer on every slide of a deck, with no warning.
+  - **Subtitle and notes** (O9): a subtitle is a heading of level 2; the
+    speaker notes are a `note` of type `speaker` for each paragraph (they
+    were one note for the whole page, tables flattened into it), a table
+    stays a table; a page-number field shows the slide's number (it gave
+    `<number>`); after the notes, the notes master's header and footer
+    placeholders, filled as the notes page declares and hidden where its
+    style switches them off, and its own text. The notes page's date and
+    page number placeholders are not read, as in go-fast-ooxml.
+  Bench set: all 61 ODP files change: 1,517 slides gain a size and
+  14,843 blocks a box; 1,656 footers (1,318 of them hidden by the slides'
+  switches, mostly page numbers LibreOffice switches off), 157 subtitles.
+  Dev: 87 files (138 slide and page sizes, 561 boxes, 101 footers, 9
+  slides that had no text now have their footer); held-out: 26 files.
 - **A sheet's blocks follow their cells** (O1, core's rules 8 and 9, as
   go-fast-ooxml orders them): a table at its first cell, a comment at its
   cell, a drop-down list at the first cell it is for, a drawing at the
