@@ -92,6 +92,7 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 	var title, desc string
 	var img *gofastcore.Block
 	imgAt := -1
+	imgSeen := false
 	frameName := r.attr(ns.Draw, "name") // as the file gives it: a chart's name, cut where it is given
 	replaced := false                    // an object or table of the frame became blocks of its own
 	depth := s.Depth()
@@ -114,21 +115,22 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 			// the frame's content: a picture beside it is a drawing of
 			// it for programs that cannot read tables, even of a table
 			// with no text, which gives no block.
-			r.namedTable(c, frameName, dst)
+			r.namedTable(c, frameName, true, dst)
 			replaced = true
 		case space == ns.Draw && local == "image":
-			if img != nil {
+			if imgSeen {
 				s.Skip() // another form of the same picture
 				continue
 			}
+			imgSeen = true
 			var tmp []gofastcore.Block
-			r.imageAt(c, "", &tmp)
-			if len(tmp) > 0 {
+			if r.imageAt(c, "", &tmp) {
 				b := tmp[0]
 				img = &b
 				imgAt = len(*dst)
-				*dst = append(*dst, tmp[1:]...)
+				tmp = tmp[1:]
 			}
+			*dst = append(*dst, tmp...) // the text on the picture
 		case space == ns.Draw && (local == "object" || local == "object-ole"):
 			if r.object(c, frameName, dst) {
 				replaced = true
@@ -136,11 +138,30 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 		case space == ns.Draw && local == "applet":
 			r.active++
 			s.Skip()
+		case space == ns.Draw && local == "image-map":
+			r.imageMap(dst)
+		case space == ns.Office && local == "event-listeners":
+			// What the frame runs when clicked or the like, counted as
+			// the event handlers of the rest of the document are.
+			if style.HasChildren(s) {
+				r.active++
+			}
 		case space == ns.Draw && (local == "plugin" || local == "floating-frame"):
 			if href := r.attr(ns.XLink, "href"); href != "" {
 				r.external++
 			}
 			r.addUnread("plug-ins and floating frames")
+			s.Skip()
+		case space == ns.LOExt && local == "qrcode":
+			// The text a QR code encodes, which the picture beside it
+			// draws as a code.
+			r.attrNote(dst, ns.Office, "string-value", "office:string-value")
+			s.Skip()
+		case space == ns.LOExt && local == "signatureline":
+			// Who is asked to sign, and the instructions for them.
+			for _, a := range signatureAttrs {
+				r.attrNote(dst, ns.LOExt, a, "loext:"+a)
+			}
 			s.Skip()
 		case space == ns.SVG && local == "title":
 			title = r.plain(s.AppendText(nil))
@@ -178,6 +199,95 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 	(*dst)[imgAt] = *img
 }
 
+// imageMap reads draw:image-map: the areas of the frame's picture that
+// link somewhere. An area's title and description (svg:title, svg:desc;
+// the title is what HTML calls an area's alt text) are attribute notes,
+// as go-fast-html gives an area's alt; a description that repeats the
+// title, or the reverse, is given once. An area's address is an
+// ordinary hyperlink: not an external reference, and not given, as
+// go-fast-html does not give an area's; one that runs a macro, and the
+// area's event handlers, are active content.
+func (r *reader) imageMap(dst *[]gofastcore.Block) {
+	s := &r.s
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		if s.Space() != ns.Draw || !strings.HasPrefix(string(s.Local()), "area-") {
+			s.Skip()
+			continue
+		}
+		if isMacro(r.attr(ns.XLink, "href")) {
+			r.active++
+		}
+		r.area(dst)
+	}
+}
+
+// area reads an area of an image map (draw:area-rectangle, -circle,
+// -polygon) whose Start is current.
+func (r *reader) area(dst *[]gofastcore.Block) {
+	s := &r.s
+	var first string // the title or description given first
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		space, local := s.Space(), string(s.Local())
+		switch {
+		case space == ns.SVG && (local == "title" || local == "desc"):
+			text := r.plain(s.AppendText(nil))
+			if text == "" || text == first {
+				continue
+			}
+			if first == "" {
+				first = text
+			}
+			r.emit(dst, gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+				Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, attrAttribute: "svg:" + local}})
+		case space == ns.Office && local == "event-listeners":
+			if style.HasChildren(s) {
+				r.active++
+			}
+		default:
+			s.Skip()
+		}
+	}
+}
+
+// signatureAttrs are the attributes of loext:signatureline that hold
+// text: the suggested signer's name, title and e-mail address, and the
+// instructions to the signer.
+var signatureAttrs = []string{"suggested-signer-name", "suggested-signer-title", "suggested-signer-email", "signing-instructions"}
+
+// attrNote gives the text an element of a frame keeps in the attribute
+// space:local (of the element whose Start is current) as a note of type
+// attribute, named name. As every attribute note, it has no display
+// reason.
+func (r *reader) attrNote(dst *[]gofastcore.Block, space xmlscan.Space, local, name string) {
+	v, _ := r.s.Attr(space, local)
+	text := r.plain(v)
+	if text == "" {
+		return
+	}
+	r.emit(dst, gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, attrAttribute: name}})
+}
+
+// attrAttribute is the key of Attrs naming the attribute of an attribute
+// note, as go-fast-html and go-fast-xml name it.
+const attrAttribute = "attribute"
+
 func (r *reader) plain(b []byte) string {
 	v, removed := clean.String(b, clean.Prose)
 	r.removed += removed
@@ -185,25 +295,37 @@ func (r *reader) plain(b []byte) string {
 }
 
 // imageAt reads draw:image: a picture in the package, a linked one, or
-// (in a flat file) one held in the element. The block goes first in dst.
-func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) {
+// (in a flat file) one held in the element. Its block goes first in dst,
+// then the blocks of the text the element holds (text written on the
+// picture: draw:image may hold text:p and text:list), read in the
+// context c of the frame it is in; that text is given whatever
+// Options.Images says. It reports whether the picture's block was given.
+func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) bool {
 	s := &r.s
 	href := r.attr(ns.XLink, "href")
 	var inline []byte
+	var text []gofastcore.Block
 	depth := s.Depth()
 	for {
 		k := s.Next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
-		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "binary-data" && inline == nil {
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		switch {
+		case s.Space() == ns.Office && string(s.Local()) == "binary-data" && inline == nil:
 			inline = r.binaryData()
-		} else if k == xmlscan.Start {
+		case s.Space() == ns.Text:
+			r.blockAt(c, &text)
+		default:
 			s.Skip()
 		}
 	}
 	if r.opts.Images == gofastcore.ImagesNone {
-		return
+		*dst = append(*dst, text...)
+		return false
 	}
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{}}
 	switch {
@@ -242,8 +364,10 @@ func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) {
 	}
 	whole(&b, c.hidden)
 	if !r.emit(dst, b) {
-		return
+		return false
 	}
+	*dst = append(*dst, text...)
+	return true
 }
 
 // maxInline bounds the encoded size of a picture held in a flat file. A

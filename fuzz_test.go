@@ -193,6 +193,15 @@ var (
 		`<office:automatic-styles/><office:body><office:drawing><draw:page draw:name="p" draw:master-page-name="M"><draw:custom-shape draw:layer="L" svg:x="1cm" svg:y="1cm"><text:p>s</text:p></draw:custom-shape>` +
 			`<draw:connector svg:x1="1cm" svg:y1="2cm"><text:p>c</text:p></draw:connector><draw:g><draw:rect svg:y="3cm"><text:p>r</text:p></draw:rect></draw:g>` +
 			`<draw:frame><draw:text-box><text:p>t</text:p></draw:text-box></draw:frame></draw:page><draw:page/></office:drawing></office:body>`,
+		// A frame with a table whose first row takes the header styles, a
+		// picture with text on it, a QR code, a signature line, an image
+		// map and event handlers.
+		`<office:body><office:drawing><draw:page draw:name="p"><draw:frame draw:name="T"><table:table table:use-first-row-styles="true"><table:table-row><table:table-cell><text:p>h</text:p></table:table-cell></table:table-row>` +
+			`<table:table-row table:number-rows-repeated="2"><table:table-cell><text:p>v</text:p></table:table-cell></table:table-row></table:table></draw:frame>` +
+			`<draw:frame svg:y="2cm"><draw:image xlink:href="P/x.svg"><text:p>a</text:p><text:list><text:list-item><text:p>b</text:p></text:list-item></text:list></draw:image><draw:image xlink:href="P/x.png"/>` +
+			`<loext:qrcode office:string-value="q"/><loext:signatureline loext:suggested-signer-name="n" loext:suggested-signer-title="t" loext:suggested-signer-email="e" loext:signing-instructions="i"/>` +
+			`<draw:image-map><draw:area-rectangle xlink:href="https://example.com/"><svg:title>t</svg:title><svg:desc>d</svg:desc><office:event-listeners><draw:x/></office:event-listeners></draw:area-rectangle></draw:image-map>` +
+			`<office:event-listeners><draw:x/></office:event-listeners></draw:frame></draw:page></office:drawing></office:body>`,
 	}
 	flatSeeds = []string{
 		`<office:meta><dc:title>t</dc:title></office:meta><office:master-styles><style:master-page style:name="S"><style:footer><text:p>f</text:p></style:footer></style:master-page></office:master-styles>` +

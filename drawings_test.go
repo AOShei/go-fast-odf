@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
@@ -154,5 +155,150 @@ func TestEmbeddedDrawing(t *testing.T) {
 	}
 	if !hasWarning(fdoc, WarnUnreadContent) {
 		t.Errorf("a drawing held in a flat file is not said to be unread: %+v", fdoc.AllWarnings())
+	}
+}
+
+// TestTextOnPicture: the text a picture holds (draw:image with text:p or
+// text:list, as LibreOffice writes text typed on a picture) is read after
+// the picture's block, in the frame's place and with the frame's display
+// reasons, and with ImagesNone as well; the other forms of the same
+// picture are not read again.
+func TestTextOnPicture(t *testing.T) {
+	styles := stylesXML(``, ``, `<draw:layer-set><draw:layer draw:name="layout"/><draw:layer draw:name="secret" draw:display="none"/></draw:layer-set>`)
+	body := `<office:drawing><draw:page draw:name="page1">` +
+		`<draw:custom-shape svg:x="2cm" svg:y="12cm"><text:p>Below</text:p></draw:custom-shape>` +
+		`<draw:frame draw:layer="layout" svg:x="2cm" svg:y="5cm"><draw:image xlink:href="Pictures/a.svg">` +
+		`<text:p>ABC</text:p><text:list><text:list-item><text:p>SVG With Text</text:p></text:list-item></text:list></draw:image>` +
+		`<draw:image xlink:href="Pictures/a.png"><text:p>ABC</text:p></draw:image><svg:title>Logo</svg:title></draw:frame>` +
+		`<draw:frame draw:layer="secret" svg:x="2cm" svg:y="8cm"><draw:image xlink:href="Pictures/a.svg"><text:p>Draft</text:p></draw:image></draw:frame>` +
+		`<draw:custom-shape svg:x="2cm" svg:y="1cm"><text:p>Above</text:p></draw:custom-shape>` +
+		`</draw:page></office:drawing>`
+	data := bodyDoc(t, drawMIME, "", body, member{name: "styles.xml", data: styles},
+		member{name: "Pictures/a.svg", data: "<svg/>"}, member{name: "Pictures/a.png", data: "png"})
+	check(t, extract(t, data, nil).Parts[0].Blocks, `
+paragraph Above
+image Logo
+paragraph ABC
+list_item1[•] SVG With Text
+image{hidden}
+paragraph{hidden} Draft
+paragraph Below`)
+	check(t, extract(t, data, &gofastcore.Options{Images: gofastcore.ImagesNone}).Parts[0].Blocks, `
+paragraph Above
+paragraph ABC
+list_item1[•] SVG With Text
+paragraph{hidden} Draft
+paragraph Below`)
+}
+
+// TestQRCodeAndSignatureLine: the text a QR code encodes
+// (loext:qrcode office:string-value) and the signer's name, title,
+// e-mail address and instructions of a signature line
+// (loext:signatureline) are attribute notes after the frame's picture,
+// with no display reason, whatever Options.Images says.
+func TestQRCodeAndSignatureLine(t *testing.T) {
+	data := textDoc(t, "",
+		`<text:p>Scan<draw:frame draw:name="Shape1"><draw:image xlink:href="Pictures/q.svg"><text:p/></draw:image>`+
+			`<draw:image xlink:href="Pictures/q.png"/>`+
+			`<loext:qrcode office:string-value=" www.libreoffice.org " loext:qrcode-errorcorrection="low" loext:qrcode-border="5"/></draw:frame></text:p>`+
+			`<text:p>Sign<draw:frame draw:name="Sig" draw:display="none"><draw:image xlink:href="Pictures/s.svg"/>`+
+			`<loext:signatureline loext:id="{1}" loext:suggested-signer-name="Ada Lovelace" loext:suggested-signer-title="Director"`+
+			` loext:suggested-signer-email="ada@example.com" loext:signing-instructions="Sign here." loext:show-sign-date="true"/></draw:frame></text:p>`+
+			`<text:p><draw:frame><draw:image xlink:href="Pictures/q.svg"/><loext:qrcode office:string-value=""/></draw:frame></text:p>`,
+		member{name: "Pictures/q.svg", data: "<svg/>"}, member{name: "Pictures/q.png", data: "png"}, member{name: "Pictures/s.svg", data: "<svg/>"})
+	b := body(t, extract(t, data, nil))
+	check(t, b, `
+paragraph Scan
+image
+note www.libreoffice.org
+paragraph Sign
+image{hidden}
+note Ada Lovelace
+note Director
+note ada@example.com
+note Sign here.
+image`)
+	want := []string{"office:string-value", "loext:suggested-signer-name", "loext:suggested-signer-title", "loext:suggested-signer-email", "loext:signing-instructions"}
+	var got []string
+	for _, x := range b {
+		if x.Kind == gofastcore.KindNote {
+			if x.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteAttribute {
+				t.Errorf("note type %q", x.Attrs[gofastcore.AttrNoteType])
+			}
+			got = append(got, x.Attrs["attribute"])
+		}
+	}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("attributes %v, want %v", got, want)
+	}
+	check(t, body(t, extract(t, data, &gofastcore.Options{Images: gofastcore.ImagesNone})), `
+paragraph Scan
+note www.libreoffice.org
+paragraph Sign
+note Ada Lovelace
+note Director
+note ada@example.com
+note Sign here.`)
+}
+
+// TestImageMap: the title and description of each area of a picture's
+// image map (svg:title, svg:desc in draw:area-*) are attribute notes
+// after the picture, a description repeating the title given once; an
+// area's address is an ordinary hyperlink, not an external reference,
+// unless it runs a macro, which is active content, as are an area's
+// event handlers.
+func TestImageMap(t *testing.T) {
+	const script = `xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0"`
+	area := func(kind, attrs, inner string) string {
+		return `<draw:area-` + kind + ` ` + attrs + `>` + inner + `</draw:area-` + kind + `>`
+	}
+	frame := func(areas string) string {
+		return `<text:p>Plan<draw:frame draw:name="Map"><draw:image xlink:href="Pictures/a.png"/><svg:title>Site plan</svg:title>` +
+			`<draw:image-map>` + areas + `</draw:image-map></draw:frame></text:p>`
+	}
+	links := area("rectangle", `xlink:href="https://example.com/north" office:target-frame-name="_blank" svg:x="0cm" svg:y="0cm" svg:width="1cm" svg:height="1cm"`,
+		`<svg:title>North door</svg:title><svg:desc>Entrance from the car park</svg:desc>`) +
+		area("circle", `xlink:href="#page2" svg:cx="1cm" svg:cy="1cm" svg:r="1cm"`, `<svg:title> Lobby </svg:title><svg:desc>Lobby</svg:desc>`) +
+		area("polygon", `draw:nohref="nohref" svg:points="0,0 1,1 0,1"`, `<svg:desc>Garden</svg:desc>`)
+	png := member{name: "Pictures/a.png", data: "png"}
+	data := textDoc(t, "", frame(links), png)
+	doc := extract(t, data, nil)
+	b := body(t, doc)
+	check(t, b, `
+paragraph Plan
+image Site plan
+note North door
+note Entrance from the car park
+note Lobby
+note Garden`)
+	var got []string
+	for _, x := range b[2:] {
+		if x.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteAttribute {
+			t.Errorf("note type %q", x.Attrs[gofastcore.AttrNoteType])
+		}
+		got = append(got, x.Attrs["attribute"])
+	}
+	if want := "svg:title svg:desc svg:title svg:desc"; strings.Join(got, " ") != want {
+		t.Errorf("attributes %v, want %s", got, want)
+	}
+	if hasWarning(doc, gofastcore.WarnInputExternalReference) || hasWarning(doc, gofastcore.WarnInputActiveContent) {
+		t.Errorf("warnings %+v", doc.Warnings)
+	}
+	check(t, body(t, extract(t, data, &gofastcore.Options{Images: gofastcore.ImagesNone})), `
+paragraph Plan
+note North door
+note Entrance from the car park
+note Lobby
+note Garden`)
+	for name, areas := range map[string]string{
+		"macro": area("rectangle", `xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"`, `<svg:title>Run</svg:title>`),
+		"event handler": area("rectangle", `xlink:href="https://example.com/"`,
+			`<svg:title>Run</svg:title><office:event-listeners><script:event-listener `+script+` script:language="ooo:script" script:event-name="dom:mouseover" xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"/></office:event-listeners>`),
+	} {
+		doc := extract(t, textDoc(t, "", frame(areas), png), nil)
+		if !hasWarning(doc, gofastcore.WarnInputActiveContent) {
+			t.Errorf("%s: no input.active_content", name)
+		}
+		check(t, body(t, doc), "paragraph Plan\nimage Site plan\nnote Run")
 	}
 }
