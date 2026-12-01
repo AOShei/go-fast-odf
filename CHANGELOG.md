@@ -5,6 +5,13 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A frame's event handlers are active content.** `office:event-listeners`
+  in a `draw:frame` was skipped, so a frame's handlers (what it runs when
+  clicked) did not raise `input.active_content`; they now do, as
+  handlers elsewhere in the document do. Over the corpus nothing
+  changes: the one dev file with a frame's handlers
+  (`tika-testODSMacro.ods`) has macros and had the warning already.
+
 - **The text of a QR code and of a signature line is read.** LibreOffice
   keeps the text a QR code encodes in `loext:qrcode office:string-value`
   and a signature line's suggested signer (name, title, e-mail address)

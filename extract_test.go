@@ -137,3 +137,27 @@ func TestLigaturesAndSpans(t *testing.T) {
 		t.Errorf("%+v", b[0])
 	}
 }
+
+// TestFrameEventListeners: event handlers of a frame (office:event-listeners
+// in draw:frame) are active content, as those elsewhere in the document
+// are; an empty list of handlers is not.
+func TestFrameEventListeners(t *testing.T) {
+	const listener = `<script:event-listener xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" script:language="ooo:script" script:event-name="dom:click" xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"/>`
+	for _, tc := range []struct {
+		name, listeners string
+		want            bool
+	}{
+		{"handler", `<office:event-listeners>` + listener + `</office:event-listeners>`, true},
+		{"empty", `<office:event-listeners/>`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := textDoc(t, "", `<text:p>Logo<draw:frame draw:name="F"><draw:image xlink:href="Pictures/a.png"/>`+tc.listeners+`</draw:frame></text:p>`,
+				member{name: "Pictures/a.png", data: "png"})
+			doc := extract(t, data, nil)
+			if got := hasWarning(doc, gofastcore.WarnInputActiveContent); got != tc.want {
+				t.Errorf("active content %v, want %v", got, tc.want)
+			}
+			check(t, body(t, doc), "paragraph Logo\nimage")
+		})
+	}
+}

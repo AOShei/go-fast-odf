@@ -138,6 +138,12 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 		case space == ns.Draw && local == "applet":
 			r.active++
 			s.Skip()
+		case space == ns.Office && local == "event-listeners":
+			// What the frame runs when clicked or the like, counted as
+			// the event handlers of the rest of the document are.
+			if style.HasChildren(s) {
+				r.active++
+			}
 		case space == ns.Draw && (local == "plugin" || local == "floating-frame"):
 			if href := r.attr(ns.XLink, "href"); href != "" {
 				r.external++
