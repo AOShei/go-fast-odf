@@ -5,6 +5,12 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **`input.unread_content` is one warning, worded by core's
+  `UnreadContentMessage`**, as in every library: `2 embedded objects, 1
+  floating frame, 1 plug-in`, where there was one warning a kind, `2
+  embedded objects not read`, and plug-ins and floating frames were one
+  kind. The counts do not change. No file of the corpus raises it:
+  nothing there changes.
 - **Pins go-fast-core v0.1.34** (after v0.1.33): `UnreadContentMessage`
   (used below), the DOS code pages 437 and 850 and 20 GB18030 pairs
   corrected in core's `charset`, which this library does not use (an

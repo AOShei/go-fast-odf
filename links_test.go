@@ -134,3 +134,23 @@ func TestAreaLinks(t *testing.T) {
 		t.Errorf("without spans: %s", got)
 	}
 }
+
+// TestUnreadContentMessage: content not read is one input.unread_content
+// for the document, every kind in it, worded by core's
+// UnreadContentMessage as every go-fast library words it.
+func TestUnreadContentMessage(t *testing.T) {
+	body := `<text:p>` +
+		`<draw:frame><draw:object xlink:href="./Object 1"/></draw:frame>` +
+		`<draw:frame><draw:object xlink:href="./Object 2"/></draw:frame>` +
+		`<draw:frame><draw:plugin xlink:href="p.swf"/></draw:frame>` +
+		`<draw:frame><draw:floating-frame xlink:href="f.html"/></draw:frame></text:p>`
+	var got []string
+	for _, w := range extract(t, textDoc(t, "", body), nil).AllWarnings() {
+		if w.Code == gofastcore.WarnInputUnreadContent {
+			got = append(got, w.Message)
+		}
+	}
+	if want := "2 embedded objects, 1 floating frame, 1 plug-in"; len(got) != 1 || got[0] != want {
+		t.Errorf("unread content: %q, want %q", got, want)
+	}
+}

@@ -54,7 +54,7 @@ func (r *reader) object(c ctxt, name string, dst *[]gofastcore.Block) bool {
 	mime := r.pkg.MediaType(member + "/")
 	contentName := member + "/content.xml"
 	if !r.pkg.Has(contentName) {
-		r.addUnread("embedded objects")
+		r.addUnread("embedded object", "embedded objects")
 		return false
 	}
 	if mime == mimeFormula || mime == mimeChart || mime == "" {
@@ -73,7 +73,7 @@ func (r *reader) object(c ctxt, name string, dst *[]gofastcore.Block) bool {
 			}
 		}
 		if mime == mimeFormula || mime == mimeChart {
-			r.addUnread("embedded objects")
+			r.addUnread("embedded object", "embedded objects")
 			return false
 		}
 	}
@@ -134,7 +134,7 @@ func (r *reader) inlineObject(c ctxt, name string, dst *[]gofastcore.Block) bool
 			r.chart(s, c, name, dst)
 			found = true
 		case s.Space() == ns.Office && bodyMIME[string(s.Local())] != "":
-			r.addUnread("embedded documents held in a flat file")
+			r.addUnread("embedded document held in a flat file", "embedded documents held in a flat file")
 			s.Skip()
 		}
 	}

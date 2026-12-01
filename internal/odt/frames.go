@@ -160,7 +160,11 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 					r.external[RefFrame]++
 				}
 			}
-			r.addUnread("plug-ins and floating frames")
+			if local == "plugin" {
+				r.addUnread("plug-in", "plug-ins")
+			} else {
+				r.addUnread("floating frame", "floating frames")
+			}
 			s.Skip()
 		case space == ns.LOExt && local == "qrcode":
 			// The text a QR code encodes, which the picture beside it

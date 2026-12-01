@@ -166,7 +166,7 @@ Codes for the events below are shared by every go-fast library (go-fast-core v0.
 
 | Code | What happened |
 |---|---|
-| `input.unread_content` (shared) | The document holds content this version does not read: an embedded formula or chart it could not read, an embedded object whose directory has no `content.xml`, a document held whole in a flat file, plug-ins and floating frames. The message counts them |
+| `input.unread_content` (shared) | The document holds content this version does not read: an embedded formula or chart it could not read, an embedded object whose directory has no `content.xml`, a document held whole in a flat file, plug-ins and floating frames. One warning for the document, every kind in it, worded by core's `UnreadContentMessage` as every go-fast library words it: each kind with its number, the most numerous first (`2 embedded objects, 1 floating frame, 1 plug-in`) |
 | `table.region_split` (shared) | An area of a sheet with thinly spread cells was written as one table per run of cells in a row (info) |
 | `table.formula_no_value` (shared) | Cells of a sheet hold formulas with no stored result (no value attribute, no text), so they show nothing; one warning per sheet with the count (info). The formulas stay in `Table.Cells` |
 | `input.stream_damaged` (shared) | A supporting stream (manifest, styles, metadata) could not be read to its end; what was read is used. More styles or manifest entries than are read is `limit.exceeded` |
