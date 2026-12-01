@@ -34,8 +34,9 @@ func packagedFile(label, path string, data []byte) []byte {
 // stream as the OOXML file it is, a Word document with its extension and
 // media type; an equation is counted in input.unread_content, a linked
 // object in input.external_reference; a member that is not a compound
-// file, or whose file is an empty stream, is handed on as it is. In a flat file, the compound file is in the
-// object's office:binary-data.
+// file is handed on as it is; one whose only stream core takes is empty
+// is another program's compound document, handed on whole. In a flat
+// file, the compound file is in the object's office:binary-data.
 func TestOLEObjects(t *testing.T) {
 	link := make([]byte, 20)
 	binary.LittleEndian.PutUint32(link, 0x02000001)
@@ -48,6 +49,7 @@ func TestOLEObjects(t *testing.T) {
 		string(cfbtest.Compound(map[string][]byte{"\x01Ole": link, "CONTENTS": []byte("x")})),
 		"not a compound file",
 		string(cfbtest.Compound(map[string][]byte{"contents": {}, "Workbook": []byte("a workbook")})),
+		string(cfbtest.Compound(map[string][]byte{"contents": {}, "CorelDRAW": []byte("a drawing")})),
 	}
 	var body strings.Builder
 	var members []member
@@ -65,9 +67,11 @@ func TestOLEObjects(t *testing.T) {
 		return nil, gofastcore.ErrUnsupported
 	}}
 	doc := extract(t, data, opts)
-	// An empty stream is no file: the compound file is handed on whole.
+	// An empty stream is no file: an Excel workbook's streams beside it
+	// are the object (core v0.2.1); where nothing else is a file core
+	// knows, the compound file is another program's, handed on whole.
 	want := []string{"notes.txt||the notes", "Object 2||PK\x03\x04 a pac", "Object 3.doc|application/msword|" + objects[2][:10], "Object 6||not a comp",
-		"Object 7||" + objects[6][:10]}
+		"Object 7.xls|application/vnd.ms-excel|" + objects[6][:10], "Object 8|application/x-ole-storage|" + objects[7][:10]}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("children\n%q\nwant\n%q", got, want)
 	}

@@ -136,11 +136,13 @@ func (r *reader) oleObject(member, mime string, data []byte, err error) {
 		// Read as far as it could be: what was read is handed on.
 		err = nil
 	case err == nil && len(inner) == 0:
-		// An empty stream (an Excel object can have an empty
-		// "contents" beside its Workbook, which oleobject takes first):
-		// the compound file is handed on whole, as the manifest names
-		// it, so that nothing it holds is lost.
-		name, inner, o.MIME = label, data, mime
+		// An empty stream is no file. Core v0.2.1 takes a stream only
+		// where it holds something, or the Word, Excel or PowerPoint
+		// document beside it, but still takes an empty "contents" where
+		// nothing else is one it knows (a CorelDRAW drawing's object):
+		// the storage is then another program's compound document, and
+		// is handed on whole as oleobject names one.
+		name, inner, o.MIME = label, data, "application/x-ole-storage"
 	}
 	if cut {
 		r.lost(capLabel, 1)
