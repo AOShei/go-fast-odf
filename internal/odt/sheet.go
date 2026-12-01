@@ -1157,6 +1157,7 @@ func arrangeSheet(items []sheetItem) []gofastcore.Block {
 func findRegions(cells []sheetCell) []region {
 	var out []region
 	var cols, groups []span
+	var counts []int
 	for i := 0; i < len(cells); {
 		// A band: rows with cells, each next to the one before, or under
 		// a cell that spans down to it.
@@ -1187,25 +1188,46 @@ func findRegions(cells []sheetCell) []region {
 			}
 			groups = append(groups, c)
 		}
-		for _, g := range groups {
-			reg := region{r0: int(band[0].row), r1: bottom, c0: g.from, c1: g.to}
-			if len(groups) == 1 {
-				reg.cells = band // read only, and capped: nothing can append into the cells after
-			} else {
-				n := 0
-				for _, c := range band {
-					if int(c.col) >= g.from && int(c.col) <= g.to {
-						n++
-					}
+		if len(groups) == 1 {
+			g := groups[0]
+			// Read only, and capped: nothing can append into the cells
+			// after.
+			out = append(out, region{r0: int(band[0].row), r1: bottom, c0: g.from, c1: g.to, cells: band})
+			i = j
+			continue
+		}
+		// Each cell to its group, in one pass over the band (O16): the
+		// group whose columns hold its first column, found among the
+		// groups, which are sorted and apart. A pass per group cost the
+		// band's cells times its groups, as much as rows x columns^2/4
+		// for a wide band of columns filled and empty in turn.
+		of := func(c *sheetCell) int {
+			k, found := slices.BinarySearchFunc(groups, int(c.col), func(g span, col int) int {
+				switch {
+				case g.to < col:
+					return -1
+				case g.from > col:
+					return 1
 				}
-				reg.cells = make([]sheetCell, 0, n)
-				for _, c := range band {
-					if int(c.col) >= g.from && int(c.col) <= g.to {
-						reg.cells = append(reg.cells, c)
-					}
-				}
+				return 0
+			})
+			if !found { // not reached: every cell's column is in a group
+				k = min(k, len(groups)-1)
 			}
-			out = append(out, reg)
+			return k
+		}
+		counts = slices.Grow(counts[:0], len(groups))[:len(groups)]
+		clear(counts)
+		for k := range band {
+			counts[of(&band[k])]++
+		}
+		first := len(out)
+		for k, g := range groups {
+			out = append(out, region{r0: int(band[0].row), r1: bottom, c0: g.from, c1: g.to, cells: make([]sheetCell, 0, counts[k])})
+		}
+		for k := range band {
+			reg := &out[first+of(&band[k])]
+			reg.cells = append(reg.cells, band[k])
 		}
 		i = j
 	}

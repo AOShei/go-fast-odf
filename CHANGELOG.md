@@ -5,6 +5,15 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Performance: a sheet's regions are found in one pass** (O16): the
+  cells of a band are put in their column groups by a search among the
+  groups, not a pass over the band for each group, which cost the band's
+  cells times its groups (rows x columns^2/4 for columns filled and empty
+  in turn). A band of 50 rows and 2,000 such columns: 231 to 27 ms
+  (`BenchmarkFindRegionsWide`). No sheet of the corpus or the bench sets
+  is like that: their counts do not change (within 0.5%), and the output
+  is the same; `TestFindRegionsSame` checks the regions against the way
+  they were found before on 20,000 random sheets.
 - **Performance: the last paragraph style resolved is kept** (with P-8):
   paragraphs one after another, and the cells of a sheet, mostly share
   one style, which was looked up again for each. Bench ODS: 93.5 to 90.7

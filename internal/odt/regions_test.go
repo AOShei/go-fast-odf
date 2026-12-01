@@ -79,3 +79,21 @@ func TestFindRegionsSame(t *testing.T) {
 		}
 	}
 }
+
+// BenchmarkFindRegionsWide: a band of rows whose columns are filled and
+// empty in turn, each filled column its own group: assigning the cells
+// to their groups was a pass over the band per group (O16).
+func BenchmarkFindRegionsWide(b *testing.B) {
+	var cells []sheetCell
+	for r := range 50 {
+		for c := 0; c < 4000; c += 2 {
+			cells = append(cells, sheetCell{row: int32(r), col: int32(c), rows: 1, cols: 1})
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if len(findRegions(cells)) != 2000 {
+			b.Fatal("regions")
+		}
+	}
+}
