@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
@@ -329,20 +330,20 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if n := pkg.Ambiguous(); n > 0 {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputAmbiguous, fmt.Sprintf("%d archive members are named twice or share a name; programs differ in which they read", n))
 	}
+	// The streams that could not be read to their end, said in one
+	// warning (core's rule: a shared code once per document).
+	var damaged []string
 	if pkg.ManifestDamaged() {
-		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, "META-INF/manifest.xml could not be read to its end")
+		damaged = append(damaged, "META-INF/manifest.xml")
 	}
 	if pkg.ManifestFull() {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("META-INF/manifest.xml has more than %d entries; the rest were not read", odpkg.MaxManifestEntries))
 	}
 	switch {
 	case md.Budget:
-		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading meta.xml")
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("meta.xml is cut off there; the properties read before are kept"))
 	case md.Damaged:
-		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, "meta.xml could not be read to its end; the properties read before are kept")
-	}
-	if md.Removed > 0 {
-		warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(md.Removed, "the document properties"))
+		damaged = append(damaged, "meta.xml")
 	}
 
 	// The styles are read and used only while the document is: nothing
@@ -351,10 +352,13 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	defer set.Release()
 	if err := set.ReadStyles(pkg); err != nil {
 		if errors.Is(err, odpkg.ErrBudget) {
-			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading styles.xml")
+			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("styles.xml is cut off there; the styles read before are used"))
 		} else {
-			warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, "styles.xml could not be read to its end; the styles read before are used")
+			damaged = append(damaged, "styles.xml")
 		}
+	}
+	if len(damaged) > 0 {
+		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, damagedMessage(damaged))
 	}
 	if set.Truncated {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("the document defines more than %d styles; the rest are not used", style.MaxStyles))
@@ -409,14 +413,14 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	}
 	doc.Source = gofastcore.Source{Format: format, MIME: mime, Name: o.Name, Size: size}
 
-	active := res.ActiveContent + set.Scripts
-	for _, name := range pkg.Names() {
-		if strings.HasPrefix(name, "Basic/") || strings.HasPrefix(name, "Scripts/") {
-			active++
-		}
+	active := res.Active
+	active[odt.ActMacro] += set.Macros + macroModules(pkg.Names())
+	active[odt.ActEvents] += set.Events
+	if msg := gofastcore.ActiveContentMessage(active.Items()); msg != "" {
+		warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
-	if active > 0 {
-		warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, "the document holds macros, scripts or event handlers; none of it is read or run")
+	if n := md.Removed + res.Removed; n > 0 {
+		warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(n, md.Removed, res.Removed))
 	}
 	// The metadata's instruction to reload from an address is one more
 	// reference, in the one warning the content's have, or alone.
@@ -534,10 +538,50 @@ func wrap(err error) error {
 	return fmt.Errorf("gofastodf: %s: %w", clean.Label(err.Error()), shared)
 }
 
-// controlsMessage says that n control characters were removed from what.
-func controlsMessage(n int, what string) string {
+// macroModules counts the modules of macros a package holds: those of its
+// Basic libraries (Basic/<library>/<module>.xml; script-lc.xml and
+// script-lb.xml only list them), and the files of scripts in other
+// languages (Scripts/<language>/..., but parcel-descriptor.xml, which
+// describes them).
+func macroModules(names []string) int {
+	n := 0
+	for _, name := range names {
+		base := path.Base(name)
+		switch {
+		case strings.HasSuffix(name, "/"):
+		case strings.HasPrefix(name, "Basic/"):
+			if base != "script-lc.xml" && base != "script-lb.xml" && strings.Count(name, "/") >= 2 {
+				n++
+			}
+		case strings.HasPrefix(name, "Scripts/"):
+			if base != "parcel-descriptor.xml" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// controlsMessage says that n control characters were removed, from the
+// document properties (meta of them) and from the text (text of them).
+func controlsMessage(n, meta, text int) string {
+	what := "the text"
+	switch {
+	case meta > 0 && text > 0:
+		what = fmt.Sprintf("the text (%d) and the document properties (%d)", text, meta)
+	case meta > 0:
+		what = "the document properties"
+	}
 	if n == 1 {
 		return "1 control character with no meaning as text was removed from " + what
 	}
 	return fmt.Sprintf("%d control characters with no meaning as text were removed from %s", n, what)
+}
+
+// damagedMessage says which streams could not be read to their end.
+func damagedMessage(names []string) string {
+	if len(names) == 1 {
+		return names[0] + " could not be read to its end; what was read before is used"
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " could not be read to their end; what was read before each is used"
 }

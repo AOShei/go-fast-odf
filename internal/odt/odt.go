@@ -67,8 +67,11 @@ type Result struct {
 	Children []*gofastcore.Document
 	// Warnings concern the document as a whole.
 	Warnings []gofastcore.Warning
-	// ActiveContent counts scripts, macro links and event handlers.
-	ActiveContent int
+	// Active counts the active content of the body by kind: scripts,
+	// links and fields that run macros, event handlers, DDE connections.
+	Active Actives
+	// Removed counts the control characters removed from the text.
+	Removed int
 	// External counts the references to files or addresses outside the
 	// document by kind; Warnings has their input.external_reference.
 	External Refs
@@ -128,7 +131,7 @@ type reader struct {
 	dataSent map[string]bool
 
 	external    Refs
-	active      int
+	acts        Actives
 	unread      []gofastcore.Unread // content not read, by kind, in the order met
 	validations map[string]validation
 	dbRanges    []dbRange // database ranges with a header row
@@ -207,14 +210,8 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if r.removed > 0 {
-		msg := fmt.Sprintf("%d control characters with no meaning as text were removed from the text", r.removed)
-		if r.removed == 1 {
-			msg = "1 control character with no meaning as text was removed from the text"
-		}
-		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnTextControlCharactersRemoved, Severity: gofastcore.SeverityInfo,
-			Message: msg})
-	}
+	// Said with those removed from the metadata, in one warning.
+	res.Removed = r.removed
 	r.unplacedControls()
 	// What the metadata and manifest lost, with what the body lost that
 	// belongs to no part: one warning per bound.
@@ -232,7 +229,7 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		st.Finish()
 		res.Stored = st
 	}
-	res.ActiveContent = r.active
+	res.Active = r.acts
 	res.External = r.external
 	if n := r.external.Total(); n > 0 {
 		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnInputExternalReference, Severity: gofastcore.SeverityWarning,
@@ -318,7 +315,8 @@ func (r *reader) finish(part *gofastcore.Part, what string) {
 		r.sayLost(part, nil)
 	}
 	if len(part.Blocks) == 0 && len(part.Warnings) == 0 && !held {
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "the "+what+" has no text and no images")
+		// Info: nothing is missing from the output (core's rule).
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the "+what+" has no text and no images")
 	}
 	part.Finish()
 }
@@ -328,10 +326,19 @@ func (r *reader) noteFailure(part *gofastcore.Part, name string, err error) {
 	switch {
 	case err == nil, errors.Is(err, errStop):
 	case errors.Is(err, odpkg.ErrBudget):
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading "+name+"; the document is cut off there")
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the document is cut off in "+name))
 		r.stopped = true
 	default:
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, clean.Label(name+" could not be read to its end: "+err.Error()))
+		msg := clean.Label(name + " could not be read to its end: " + err.Error())
+		// One warning a part (core's rule): a second stream that fails
+		// is said in the first's.
+		for i := range part.Warnings {
+			if w := &part.Warnings[i]; w.Code == gofastcore.WarnPartFailed {
+				w.Message += "; " + msg
+				return
+			}
+		}
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, msg)
 	}
 }
 
@@ -344,7 +351,9 @@ func (r *reader) stop(msg string) {
 	r.s.Abort(errStop)
 }
 
-const textCut = "the limit on the amount of text was reached; the document is cut off there"
+// textCut is the message of the limit.exceeded a full text budget
+// raises, worded by core as every library words it.
+var textCut = gofastcore.TextLimitMessage("the document is cut off there")
 
 // emit charges a block to the budget and appends it. It reports false,
 // and stops the reading, if the block does not fit.
@@ -450,16 +459,15 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 			case "forms":
 				r.readForms()
 			case "event-listeners", "scripts":
-				if style.HasChildren(s) {
-					r.active++
-				}
+				r.countActive()
 			case "annotation":
 				r.annotation(c, dst)
 			default:
 				r.blocks(c, dst)
 			}
 		case ns.Script:
-			r.active++
+			// An event handler outside office:event-listeners.
+			r.act(ActEvents)
 			s.Skip()
 		default:
 			r.blocks(c, dst)

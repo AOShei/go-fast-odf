@@ -398,21 +398,26 @@ func TestListStyles(t *testing.T) {
 	}
 }
 
-// TestLayersAndScripts: draw:display="none" on a layer, and scripts or
-// event listeners that hold something.
+// TestLayersAndScripts: draw:display="none" on a layer, and the modules
+// of macros and the event handlers that scripts and event listeners
+// hold.
 func TestLayersAndScripts(t *testing.T) {
 	set := New()
 	read(t, set, doc(`<draw:layer-set><draw:layer draw:name="Off" draw:display="none"/><draw:layer draw:name="Screen" draw:display="screen"/>`+
 		`<draw:layer draw:name="Print" draw:display="printer"/><draw:layer draw:name="Plain"/></draw:layer-set>`, "",
 		`<office:scripts/><office:event-listeners><script:event-listener xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0"/></office:event-listeners>`+
-			`<office:scripts><office:script/></office:scripts>`), Styles)
+			`<office:scripts><office:script/></office:scripts>`+
+			`<office:scripts><office:script><ooo:libraries xmlns:ooo="http://openoffice.org/2004/office"><ooo:library-embedded ooo:name="Standard">`+
+			`<ooo:module ooo:name="A"/><ooo:module ooo:name="B"/></ooo:library-embedded></ooo:libraries></office:script></office:scripts>`), Styles)
 	for name, want := range map[string]bool{"Off": true, "Screen": false, "Print": false, "Plain": false, "Unknown": false, "": false} {
 		if got := set.LayerHidden(name); got != want {
 			t.Errorf("layer %q hidden %v, want %v", name, got, want)
 		}
 	}
-	if set.Scripts != 2 {
-		t.Errorf("Scripts %d, want 2 (an empty office:scripts holds nothing)", set.Scripts)
+	// An empty office:scripts, or one whose script holds no module,
+	// holds nothing to run.
+	if set.Macros != 2 || set.Events != 1 {
+		t.Errorf("Macros %d, Events %d, want 2 and 1", set.Macros, set.Events)
 	}
 }
 

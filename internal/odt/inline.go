@@ -171,14 +171,13 @@ func (r *reader) inline(p *para, ru run, depth int) {
 			case "annotation-end":
 				s.Skip()
 			case "event-listeners":
-				if style.HasChildren(s) {
-					r.active++
-				}
+				r.countActive()
 			default:
 				r.inline(p, ru, s.Depth())
 			}
 		case ns.Script:
-			r.active++
+			// An event handler outside office:event-listeners.
+			r.act(ActEvents)
 			s.Skip()
 		default:
 			r.inline(p, ru, s.Depth())
@@ -199,7 +198,7 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 	case "a":
 		href := r.attr(ns.XLink, "href")
 		if isMacro(href) {
-			r.active++
+			r.act(ActMacroLink)
 		}
 		inner := ru
 		inner.rawLink = href // for a drawing in the link (Image.Href)
@@ -269,7 +268,7 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 	case "ruby":
 		r.ruby(p, ru)
 	case "execute-macro":
-		r.active++
+		r.act(ActMacroField)
 		r.inline(p, ru, s.Depth())
 	case "soft-page-break", "bookmark", "bookmark-start", "bookmark-end", "reference-mark",
 		"reference-mark-start", "reference-mark-end", "change-start", "change-end",

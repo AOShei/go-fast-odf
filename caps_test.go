@@ -417,7 +417,7 @@ func TestInlinePictureBudget(t *testing.T) {
 		`<office:body><office:text><text:p>text</text:p><text:p><draw:frame><draw:image><office:binary-data>` + strings.Repeat("QUJD", 100) +
 		`</office:binary-data></draw:image></draw:frame></text:p></office:text></office:body></office:document>`
 	doc := extract(t, []byte(flat), &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 100}})
-	saysOnce(t, doc, 0, "limit on decompressed bytes", "(1 pictures)")
+	saysOnce(t, doc, 0, "limit on decoded bytes (Limits.MaxDecodedBytes)", "(1 pictures)")
 	noLimits(t, extract(t, []byte(flat), nil))
 }
 

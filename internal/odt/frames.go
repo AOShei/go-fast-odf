@@ -53,7 +53,7 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	case "a":
 		href := r.attr(ns.XLink, "href")
 		if isMacro(href) {
-			r.active++
+			r.act(ActMacroLink)
 		}
 		// A picture in the link links where it goes (Image.Href), with
 		// or without spans: the link is the image's own field.
@@ -142,16 +142,14 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 				replaced = true
 			}
 		case space == ns.Draw && local == "applet":
-			r.active++
+			r.act(ActApplet)
 			s.Skip()
 		case space == ns.Draw && local == "image-map":
 			r.imageMap(dst)
 		case space == ns.Office && local == "event-listeners":
 			// What the frame runs when clicked or the like, counted as
 			// the event handlers of the rest of the document are.
-			if style.HasChildren(s) {
-				r.active++
-			}
+			r.countActive()
 		case space == ns.Draw && (local == "plugin" || local == "floating-frame"):
 			if href := r.attr(ns.XLink, "href"); href != "" {
 				if local == "plugin" {
@@ -240,7 +238,7 @@ func (r *reader) imageMap(dst *[]gofastcore.Block) {
 		}
 		href := r.attr(ns.XLink, "href")
 		if isMacro(href) {
-			r.active++
+			r.act(ActMacroLink)
 		}
 		link := ""
 		if r.opts.Spans && r.attr(ns.Draw, "nohref") == "" {
@@ -287,9 +285,7 @@ func (r *reader) area(link string, dst *[]gofastcore.Block) {
 			}
 			r.emit(dst, b)
 		case space == ns.Office && local == "event-listeners":
-			if style.HasChildren(s) {
-				r.active++
-			}
+			r.countActive()
 		default:
 			s.Skip()
 		}

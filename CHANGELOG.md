@@ -5,6 +5,34 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Warnings follow go-fast-core v0.2.0's rules and wording.**
+  - `input.active_content` is worded by core's `ActiveContentMessage`,
+    each kind with its number: macro modules (each module of a Basic
+    library, each file of another language's scripts, each `ooo:module`
+    of a flat file), event handlers (each `script:event-listener` or
+    `presentation:event-listener`), links that run a macro or script,
+    fields that run a macro (`text:execute-macro`), applets. It said
+    "the document holds macros, scripts or event handlers". An
+    `office:scripts` whose libraries hold no module (LibreOffice writes
+    one, empty, in every flat file) and a Basic directory with no module
+    no longer count: 19 dev and 5 held-out files of the corpus, all flat
+    files, lose a warning about macros they do not have. The 6 dev, 3
+    held-out and 9 bench files with macros, handlers or macro links keep
+    it, with their kinds.
+  - The text and decode budgets' `limit.exceeded` are worded by core's
+    `TextLimitMessage` and `DecodeLimitMessage` ("the limit on text
+    (Limits.MaxTextBytes) was reached; the document is cut off there").
+  - `part.no_text` is info, as core says (nothing is missing from the
+    output); it was a warning. 1,110 parts of the corpus and bench files
+    say so (1,056 empty sheets).
+  - A shared code is raised once for the document: control characters
+    removed from the text and from the properties are one
+    `text.control_characters_removed` ("3 ... were removed from the text
+    (1) and the document properties (2)"), and the manifest, `meta.xml`
+    and `styles.xml` that could not be read to their end are one
+    `input.stream_damaged` naming each; a second stream that fails on a
+    part is said in the part's one `part.failed`. No file of the corpus
+    changes by this.
 - **Pins go-fast-core v0.2.0 (schema 0.3).** Every document now says
   `schema_version` 0.3. An embedded document past core's depth limit
   (`Limits.MaxDepth`) is a stub with `limit.exceeded` (error), no longer
