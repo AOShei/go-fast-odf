@@ -337,3 +337,34 @@ func TestMetadata(t *testing.T) {
 		t.Errorf("metadata %+v", m)
 	}
 }
+
+// TestExternalReferenceSeverity: input.external_reference is a warning,
+// as every go-fast library raises it, for a linked picture, for the
+// metadata's instruction to reload the document from an address, and
+// for both, which are said in one warning.
+func TestExternalReferenceSeverity(t *testing.T) {
+	linked := `<text:p><draw:frame><draw:image xlink:href="http://example.com/x.png"/></draw:frame></text:p>`
+	reload := member{name: "meta.xml", data: metaXML(`<meta:auto-reload xlink:href="http://example.com/again.odt" meta:delay="PT10S"/>`)}
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{
+		{"linked picture", textDoc(t, "", linked)},
+		{"reload", textDoc(t, "", `<text:p>x</text:p>`, reload)},
+		{"both", textDoc(t, "", linked, reload)},
+	} {
+		n := 0
+		for _, w := range extract(t, tc.data, nil).AllWarnings() {
+			if w.Code != gofastcore.WarnInputExternalReference {
+				continue
+			}
+			n++
+			if w.Severity != gofastcore.SeverityWarning {
+				t.Errorf("%s: severity %v: %s", tc.name, w.Severity, w.Message)
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: %d external_reference warnings, want 1", tc.name, n)
+		}
+	}
+}

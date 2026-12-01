@@ -85,14 +85,15 @@ func (r *reader) drawChildren(c ctxt, dst *[]gofastcore.Block) {
 	}
 }
 
-// frame reads draw:frame: a text box, a picture, an embedded object.
+// frame reads draw:frame: a text box, a table, a picture, an embedded
+// object.
 func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
 	var title, desc string
 	var img *gofastcore.Block
 	imgAt := -1
 	frameName := r.attr(ns.Draw, "name") // as the file gives it: a chart's name, cut where it is given
-	replaced := false                    // an object of the frame became blocks of its own
+	replaced := false                    // an object or table of the frame became blocks of its own
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -106,6 +107,15 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 		switch {
 		case space == ns.Draw && local == "text-box":
 			r.blocks(c, dst)
+		case space == ns.Table && local == "table":
+			// A table directly in the frame, as Impress and Draw write
+			// one (ODF 1.3 part 3, 10.4.1). Its name is the table's own,
+			// else the frame's, where LibreOffice keeps it. The table is
+			// the frame's content: a picture beside it is a drawing of
+			// it for programs that cannot read tables, even of a table
+			// with no text, which gives no block.
+			r.namedTable(c, frameName, dst)
+			replaced = true
 		case space == ns.Draw && local == "image":
 			if img != nil {
 				s.Skip() // another form of the same picture
@@ -144,7 +154,8 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 		return
 	}
 	if replaced {
-		// The picture is the object's drawing of itself, given already.
+		// The picture is the object's or table's drawing of itself
+		// (LibreOffice's TablePreview), given already.
 		r.budget.Return(cost(img))
 		return
 	}

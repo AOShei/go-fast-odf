@@ -229,7 +229,7 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	}
 	res.ActiveContent = r.active
 	if r.external > 0 {
-		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnInputExternalReference, Severity: gofastcore.SeverityInfo,
+		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnInputExternalReference, Severity: gofastcore.SeverityWarning,
 			Message: fmt.Sprintf("%d references to files or addresses outside the document (linked pictures, linked sections); nothing was fetched", r.external)})
 	}
 	for _, what := range r.unreadOrder {
