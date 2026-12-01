@@ -69,7 +69,8 @@ func TestOLEObjects(t *testing.T) {
 	doc := extract(t, data, opts)
 	// An empty stream is no file: an Excel workbook's streams beside it
 	// are the object (core v0.2.1); where nothing else is a file core
-	// knows, the compound file is another program's, handed on whole.
+	// knows, the compound file is another program's, handed on whole
+	// (core v0.2.2).
 	want := []string{"notes.txt||the notes", "Object 2||PK\x03\x04 a pac", "Object 3.doc|application/msword|" + objects[2][:10], "Object 6||not a comp",
 		"Object 7.xls|application/vnd.ms-excel|" + objects[6][:10], "Object 8|application/x-ole-storage|" + objects[7][:10]}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

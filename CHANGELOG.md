@@ -5,6 +5,17 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.2** (was v0.2.1), whose `oleobject.Inspect`
+  gives a storage whose only stream that could hold the file is empty
+  (a CorelDRAW or WordPerfect object with an empty `contents` beside its
+  own streams) as the object itself, `Storage`, handed on whole as
+  `application/x-ole-storage`. odf's fallback in `oleObject` for an empty
+  stream, which did the same, goes. Its `xmlscan` now matches an end tag
+  to its start tag byte for byte and takes a prefix that is not declared
+  as an error. Over the OpenDocument sets of the shared corpus and the
+  fixtures (266 files, the held-out ones run and counted only) and the
+  bench set (3,783 files, which hold the 10 such objects), as JSON with
+  spans and cells, the output is byte for byte the same.
 - **Pins go-fast-core v0.2.1**, whose `oleobject.Inspect` takes the
   stream that holds an embedded object, and a Word, Excel or PowerPoint
   document its class names whose streams are there, over an empty
