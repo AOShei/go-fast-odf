@@ -180,6 +180,9 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		return nil, err
 	}
 	defer c.Close()
+	// What the scanner's bounds cut, said by the caller (run before the
+	// scanner is released).
+	defer func() { pkg.NoteCuts("content.xml", &r.s.Stats) }()
 	r.sc = style.Content
 	serr := set.Read(&r.s, style.Content)
 	if serr == nil {
@@ -280,6 +283,7 @@ func (r *reader) textBody(serr error) gofastcore.Part {
 		saved := r.s
 		r.s = xmlscan.Scanner{}
 		headers, footers = r.masterPages(&part)
+		r.pkg.NoteCuts("styles.xml", &r.s.Stats)
 		r.s.Release()
 		r.s = saved
 	}

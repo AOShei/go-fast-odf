@@ -1,6 +1,8 @@
 package gofastodf
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
@@ -40,5 +42,32 @@ func TestSharedCodesOnce(t *testing.T) {
 	empty := extract(t, textDoc(t, "", ""), nil)
 	if w := warningOf(empty, gofastcore.WarnPartNoText); w == nil || w.Severity != gofastcore.SeverityInfo {
 		t.Errorf("no text: %+v", w)
+	}
+}
+
+// TestScannerCuts: attributes past the scanner's bound on one tag (6 on
+// a paragraph, 8 on a style, which has its name and family too) are said
+// as limit.exceeded with core's CutMessage, once for the document, though
+// styles.xml is read more than once.
+func TestScannerCuts(t *testing.T) {
+	var attrs strings.Builder
+	for i := range 1030 {
+		fmt.Fprintf(&attrs, ` a%d="v"`, i)
+	}
+	data := textDoc(t, "", `<text:p`+attrs.String()+`>Wide</text:p><text:p>Narrow</text:p>`,
+		member{name: "styles.xml", data: stylesXML(`<style:style style:name="S" style:family="paragraph"`+attrs.String()+`/>`, "", "")})
+	doc := extract(t, data, nil)
+	var got []string
+	for _, w := range doc.AllWarnings() {
+		if w.Code == gofastcore.WarnLimitExceeded {
+			got = append(got, w.Message)
+		}
+	}
+	want := "bounds of the XML scanner reached: 14 attributes past the most kept of one tag not read"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("limit.exceeded %q, want %q", got, want)
+	}
+	if b := body(t, doc); len(b) != 2 || b[0].Text != "Wide" || b[1].Text != "Narrow" {
+		t.Errorf("blocks %+v", b)
 	}
 }

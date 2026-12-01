@@ -373,6 +373,11 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		}
 		return nil, wrap(err)
 	}
+	// What the bounds of the XML scanner cut, over every stream read, in
+	// one warning: core's README asks that any such cut be said.
+	if st := pkg.Cuts(); st.Cuts() > 0 {
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, st.CutMessage())
+	}
 	byBody := map[string]string{"text": "odt", "": "odt", "spreadsheet": "ods", "presentation": "odp", "drawing": "odg"}
 	if !known {
 		if res.Kind == "" && !res.Failed {

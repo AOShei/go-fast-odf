@@ -272,6 +272,7 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 		return err
 	}
 	defer c.Close()
+	defer pkg.NoteCuts("styles.xml", &s.Stats)
 	return set.Read(&s, Styles)
 }
 

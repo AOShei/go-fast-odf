@@ -112,6 +112,54 @@ type Package struct {
 	shared    *Package        // whose totals key derivation is charged to, or nil
 	keyMu     sync.Mutex
 	keys      map[string][]byte // derived keys, by member
+	cutMu     sync.Mutex
+	cuts      map[string]xmlscan.Stats // what the scanner's bounds cut, by stream (NoteCuts)
+}
+
+// NoteCuts records what the bounds of the scanner that read the named
+// stream cut (xmlscan.Stats.Cuts), as far as it read. A stream read more
+// than once (styles.xml; every stream of a flat file, which is one XML
+// document) counts once: each count is the largest any reading of the
+// stream found.
+func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
+	if st.Cuts() == 0 {
+		return
+	}
+	if p.flat != nil {
+		name = "" // one document
+	} else {
+		name = Canonical(name)
+	}
+	p.cutMu.Lock()
+	defer p.cutMu.Unlock()
+	if p.cuts == nil {
+		p.cuts = map[string]xmlscan.Stats{}
+	}
+	c := p.cuts[name]
+	c.AttrsCut = max(c.AttrsCut, st.AttrsCut)
+	c.ValuesCut = max(c.ValuesCut, st.ValuesCut)
+	c.NamesCut = max(c.NamesCut, st.NamesCut)
+	c.BindingsCut = max(c.BindingsCut, st.BindingsCut)
+	c.EntitiesCut = max(c.EntitiesCut, st.EntitiesCut)
+	c.Flattened = max(c.Flattened, st.Flattened)
+	p.cuts[name] = c
+}
+
+// Cuts returns what the scanner's bounds cut over all the streams read,
+// as NoteCuts recorded it: its Cuts and CutMessage say it.
+func (p *Package) Cuts() xmlscan.Stats {
+	p.cutMu.Lock()
+	defer p.cutMu.Unlock()
+	var all xmlscan.Stats
+	for _, c := range p.cuts {
+		all.AttrsCut += c.AttrsCut
+		all.ValuesCut += c.ValuesCut
+		all.NamesCut += c.NamesCut
+		all.BindingsCut += c.BindingsCut
+		all.EntitiesCut += c.EntitiesCut
+		all.Flattened += c.Flattened
+	}
+	return all
 }
 
 // MaxManifestEntries bounds the entries read from a manifest. Each costs
@@ -496,6 +544,7 @@ func (p *Package) readManifest() error {
 		return err
 	}
 	defer c.Close()
+	defer p.NoteCuts(manifestName, &s.Stats)
 	var cur string
 	var enc *Encryption
 	attr := func(local string) string {

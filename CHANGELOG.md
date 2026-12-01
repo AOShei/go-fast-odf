@@ -5,6 +5,16 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **What the XML scanner's bounds cut is said** (core v0.2.0,
+  `Stats.Cuts`): attributes past the 1,024th of one tag, attribute values
+  cut, element names kept in part, namespace declarations not read,
+  entity references not expanded and elements nested too deep, over every
+  stream read (the manifest, `meta.xml`, `styles.xml`, `content.xml`,
+  embedded formulas and charts), are one `limit.exceeded` (error) on the
+  document worded by core's `CutMessage`. They were dropped without a
+  word. A stream read more than once (`styles.xml`; a flat file, read
+  once for each of its streams) counts once. No file of the corpus or
+  the bench sets reaches a bound.
 - **Warnings follow go-fast-core v0.2.0's rules and wording.**
   - `input.active_content` is worded by core's `ActiveContentMessage`,
     each kind with its number: macro modules (each module of a Basic

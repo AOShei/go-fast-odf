@@ -59,6 +59,7 @@ func Read(pkg *odpkg.Package) Result {
 	}
 	defer c.Close()
 	ReadFrom(&s, &res)
+	pkg.NoteCuts("meta.xml", &s.Stats)
 	return res
 }
 
