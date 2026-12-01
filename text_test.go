@@ -341,17 +341,31 @@ func TestMetadata(t *testing.T) {
 // TestExternalReferenceSeverity: input.external_reference is a warning,
 // as every go-fast library raises it, for a linked picture, for the
 // metadata's instruction to reload the document from an address, and
-// for both, which are said in one warning.
+// for both, which are said in one warning, worded by core's
+// ExternalReferenceMessage with the kinds found.
 func TestExternalReferenceSeverity(t *testing.T) {
 	linked := `<text:p><draw:frame><draw:image xlink:href="http://example.com/x.png"/></draw:frame></text:p>`
 	reload := member{name: "meta.xml", data: metaXML(`<meta:auto-reload xlink:href="http://example.com/again.odt" meta:delay="PT10S"/>`)}
+	section := `<text:section text:name="s"><text:section-source xlink:href="other.odt"/></text:section>`
+	frames := `<text:p><draw:frame><draw:floating-frame xlink:href="http://example.com/f.html"/></draw:frame>` +
+		`<draw:frame><draw:plugin xlink:href="http://example.com/p.swf"/></draw:frame>` +
+		`<draw:frame><draw:object xlink:href="http://example.com/o.odt"/></draw:frame></text:p>`
 	for _, tc := range []struct {
 		name string
 		data []byte
+		want string
 	}{
-		{"linked picture", textDoc(t, "", linked)},
-		{"reload", textDoc(t, "", `<text:p>x</text:p>`, reload)},
-		{"both", textDoc(t, "", linked, reload)},
+		{"linked picture", textDoc(t, "", linked),
+			"1 reference to a file or address outside the document (a linked picture); nothing was fetched"},
+		// Worded as go-fast-html words <meta http-equiv=refresh> with an
+		// address.
+		{"reload", textDoc(t, "", `<text:p>x</text:p>`, reload),
+			"1 reference to a file or address outside the document (an address to reload from); nothing was fetched"},
+		{"both", textDoc(t, "", linked+linked, reload),
+			"3 references to files or addresses outside the document (linked pictures, an address to reload from); nothing was fetched"},
+		{"kinds", textDoc(t, "", frames+section+linked),
+			"5 references to files or addresses outside the document (a linked picture, a linked object, a plug-in, a frame, " +
+				"a linked section); nothing was fetched"},
 	} {
 		n := 0
 		for _, w := range extract(t, tc.data, nil).AllWarnings() {
@@ -361,6 +375,9 @@ func TestExternalReferenceSeverity(t *testing.T) {
 			n++
 			if w.Severity != gofastcore.SeverityWarning {
 				t.Errorf("%s: severity %v: %s", tc.name, w.Severity, w.Message)
+			}
+			if w.Message != tc.want {
+				t.Errorf("%s:\n got %q\nwant %q", tc.name, w.Message, tc.want)
 			}
 		}
 		if n != 1 {

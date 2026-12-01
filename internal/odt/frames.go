@@ -148,7 +148,11 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 			}
 		case space == ns.Draw && (local == "plugin" || local == "floating-frame"):
 			if href := r.attr(ns.XLink, "href"); href != "" {
-				r.external++
+				if local == "plugin" {
+					r.external[RefPlugin]++
+				} else {
+					r.external[RefFrame]++
+				}
 			}
 			r.addUnread("plug-ins and floating frames")
 			s.Skip()
@@ -330,7 +334,7 @@ func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) bool {
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{}}
 	switch {
 	case href != "" && odpkg.IsExternal(href):
-		r.external++
+		r.external[RefPicture]++
 		b.Attrs = map[string]string{"href": r.address(href)}
 	case href != "":
 		name := odpkg.Resolve(href)

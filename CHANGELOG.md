@@ -5,6 +5,23 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **`input.external_reference` is worded by core's
+  `ExternalReferenceMessage`**, as in every library, and names the kinds
+  of reference found, in the words go-fast-html uses for the same things.
+  It always said `(linked pictures, linked sections)`, whatever was
+  found, and `1 references`; a linked table was called a linked picture
+  or section. Now: `1 reference to a file or address outside the document
+  (a linked table); nothing was fetched`. The metadata's instruction to
+  reload from an address (`meta:auto-reload`) is `an address to reload
+  from`, as go-fast-html words `<meta http-equiv=refresh>` with an
+  address, and is one reference in the number, as core counts a reference
+  of the file as a whole: it was added after the number (`; and an
+  instruction to reload the document from an address`), or alone was a
+  sentence of its own. The references in the content are counted as
+  before. Over the corpus, the message of the 4 dev files that have one
+  changes (a linked table in 2, a linked picture, a linked section); no
+  held-out file has one, and no file an instruction to reload; nothing
+  else changes.
 - **Pins go-fast-core v0.1.33** (after v0.1.31). The pin alone changes
   no output: over the public corpus's OpenDocument files (192 dev, 68
   held-out) and the repository's test data, with spans on and off, every

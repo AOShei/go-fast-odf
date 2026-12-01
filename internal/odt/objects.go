@@ -32,7 +32,7 @@ func (r *reader) object(c ctxt, name string, dst *[]gofastcore.Block) bool {
 	ole := string(s.Local()) == "object-ole"
 	href := r.attr(ns.XLink, "href")
 	if href != "" && odpkg.IsExternal(href) {
-		r.external++
+		r.external[RefObject]++
 		s.Skip()
 		return false
 	}

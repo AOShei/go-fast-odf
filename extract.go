@@ -43,7 +43,10 @@ const (
 //	                          a macro, or an applet
 //	input.external_reference  a linked picture, a section linked to
 //	                          another file, a plug-in or floating frame,
-//	                          an instruction to reload from an address
+//	                          an instruction to reload from an address;
+//	                          the message is core's
+//	                          ExternalReferenceMessage, naming the kinds
+//	                          found
 //	input.repaired            the archive's directory could not be read;
 //	                          the members were found by their own headers
 //	input.ambiguous           the archive names a member twice, in two
@@ -341,10 +344,6 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if md.Removed > 0 {
 		warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(md.Removed, "the document properties"))
 	}
-	external := 0
-	if md.Refresh != "" {
-		external++
-	}
 
 	// The styles are read and used only while the document is: nothing
 	// in it refers to them.
@@ -419,15 +418,22 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if active > 0 {
 		warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, "the document holds macros, scripts or event handlers; none of it is read or run")
 	}
+	// The metadata's instruction to reload from an address is one more
+	// reference, in the one warning the content's have, or alone.
+	refs := res.External
+	reload := md.Refresh != ""
+	if reload {
+		refs[odt.RefReload]++
+	}
 	for _, w := range res.Warnings {
-		if w.Code == gofastcore.WarnInputExternalReference && external > 0 {
-			w.Message += "; and an instruction to reload the document from an address"
-			external = 0
+		if w.Code == gofastcore.WarnInputExternalReference && reload {
+			w.Message = gofastcore.ExternalReferenceMessage(refs.Total(), refs.Detail())
+			reload = false
 		}
 		warn(w.Severity, w.Code, w.Message)
 	}
-	if external > 0 {
-		warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, "the document's metadata tells a reader to reload it from an address; nothing was fetched")
+	if reload {
+		warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(refs.Total(), refs.Detail()))
 	}
 
 	// The parts Options.Parts selects; the stored part comes only with

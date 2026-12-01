@@ -444,7 +444,7 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 		case space == ns.Table && local == "named-expressions":
 			r.namedRanges(sheetName)
 		case space == ns.Table && local == "table-source":
-			r.external++
+			r.external[RefTable]++
 			s.Skip()
 		case space == ns.Table && local == "shapes":
 			r.blocks(ctxt{}, &sh.extra)
