@@ -5,6 +5,14 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Performance: a sheet's cells are read faster** (P-8): a cell's
+  attributes are read in one pass over them (core v0.2.0's
+  `xmlscan.AttrAt`) instead of an `Attr` call each, and the last cell
+  style resolved is kept, as neighbouring cells mostly share one. The
+  1,265 bench ODS files take 7.6% fewer instructions (101.1 to 93.5
+  billion, best of two rounds of two); the other sets are unchanged
+  (within 0.5%). The output is the same, byte for byte, over every
+  ODF file of the corpus and the bench sets.
 - **A cell of a value type core does not name gives no value detail**:
   with `Options.Cells`, a sheet's cell whose `office:value-type` is not
   one of OpenDocument's (`float`, `percentage`, `currency`, `date`,
