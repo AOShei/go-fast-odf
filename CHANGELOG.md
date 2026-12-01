@@ -5,6 +5,15 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A table's header rows may be all its rows**, where the file declares
+  them so: a one-row table on a slide whose first row takes the header
+  styles, a table whose rows are all in `table:table-header-rows`, a
+  chart's data table, a sheet region within the print titles. A table had
+  to keep one row of body before, while go-fast-ooxml gives a one-row
+  PowerPoint table with `firstRow` one header row; core allows it
+  (`HeaderRows`). Over the corpus: one dev table (`lo-tdf159666.odg`) and
+  one held-out file change.
+
 - **The titles and descriptions of an image map's areas are read.**
   `draw:image-map` in a frame was skipped. Each area's `svg:title`
   (LibreOffice's alternative text of the area, HTML's `area alt`) and

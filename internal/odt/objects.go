@@ -458,7 +458,7 @@ func (r *reader) chart(sub *xmlscan.Scanner, c ctxt, name string, dst *[]gofastc
 		r.stop(textCut)
 		return
 	}
-	t := &gofastcore.Table{Rows: rows, HeaderRows: min(header, len(rows)-1)}
+	t := &gofastcore.Table{Rows: rows, HeaderRows: min(header, len(rows))}
 	b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t, Attrs: attrs}
 	whole(&b, c.hidden)
 	*dst = append(*dst, b)

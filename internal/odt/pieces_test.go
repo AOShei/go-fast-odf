@@ -233,10 +233,11 @@ func TestBuildTable(t *testing.T) {
 		t.Errorf("kind %v origin %v", b.Kind, b.Origin)
 	}
 
-	// A table of header rows only has no header rows; a table with no
-	// text gives no block.
+	// A table of header rows only has them all as header rows, as the file
+	// declares (core: HeaderRows may be every row); a table with no text
+	// gives no block.
 	b, ok = r.buildTable(&tableIn{rows: []rowIn{{header: true, repeat: 2, cells: []cellIn{{text: "x", repeat: 1}}}}})
-	if !ok || b.Table.HeaderRows != 0 || len(b.Table.Rows) != 2 {
+	if !ok || b.Table.HeaderRows != 2 || len(b.Table.Rows) != 2 {
 		t.Errorf("header rows only: %+v", b.Table)
 	}
 	if _, ok := r.buildTable(&tableIn{rows: []rowIn{{repeat: 5, cells: []cellIn{{repeat: 3}}}}}); ok {
