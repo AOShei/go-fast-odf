@@ -80,6 +80,10 @@ var errStop = errors.New("odt: reading stopped")
 type ctxt struct {
 	hidden gofastcore.Display // reasons the file declares for all of it
 	list   *listCtx           // the list it is in, if any
+	// link is the address of the link a drawing is in (draw:a, or text:a
+	// around a drawing in a paragraph), with Options.Spans: a picture
+	// there links to it (Image.Href).
+	link string
 }
 
 type reader struct {
@@ -346,7 +350,7 @@ func (r *reader) emit(dst *[]gofastcore.Block, b gofastcore.Block) bool {
 	if r.stopped {
 		return false
 	}
-	if !r.budget.Take(gofastcore.BlockCost + len(b.Text) + len(b.Marker)) {
+	if !r.budget.Take(int(cost(&b))) {
 		r.stop(textCut)
 		return false
 	}
@@ -354,9 +358,14 @@ func (r *reader) emit(dst *[]gofastcore.Block, b gofastcore.Block) bool {
 	return true
 }
 
-// cost is what emit charged for a block.
+// cost is what emit charged for a block: an image's link counts as a
+// link target over text does.
 func cost(b *gofastcore.Block) int64 {
-	return int64(gofastcore.BlockCost + len(b.Text) + len(b.Marker))
+	n := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
+	if b.Image != nil {
+		n += len(b.Image.Href)
+	}
+	return int64(n)
 }
 
 // alive checks for cancellation now and then.

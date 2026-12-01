@@ -51,8 +51,16 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	case "frame":
 		r.frame(c, dst)
 	case "a":
-		if isMacro(r.attr(ns.XLink, "href")) {
+		href := r.attr(ns.XLink, "href")
+		if isMacro(href) {
 			r.active++
+		}
+		if r.opts.Spans {
+			// A picture in the link links where it goes, as text in a
+			// text:a does.
+			if l := r.address(href); l != "" {
+				c.link = l
+			}
 		}
 		r.drawChildren(c, dst)
 	case "g":
@@ -331,7 +339,7 @@ func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) bool {
 		*dst = append(*dst, text...)
 		return false
 	}
-	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{}}
+	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{Href: c.link}}
 	switch {
 	case href != "" && odpkg.IsExternal(href):
 		r.external[RefPicture]++

@@ -5,6 +5,16 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **`Image.Href`** (core v0.1.33): a picture inside a drawing's link
+  (`draw:a` around a frame, or around a group of frames; in a text, on a
+  slide or a page) or inside a text link (`text:a` around a frame in a
+  paragraph) has the link's address, as a link span over text has it,
+  with `Options.Spans` as links are. It counts against the text budget.
+  `Markdown()` writes the link around the picture. go-fast-html gives a
+  picture inside an `a` the same way. Over the corpus with spans on, the
+  one dev file with a `draw:a` (`tika-testODTEmbeddedImageLink.odt`)
+  gains its picture's address; no held-out file changes; with spans off
+  nothing changes.
 - **`input.external_reference` is worded by core's
   `ExternalReferenceMessage`**, as in every library, and names the kinds
   of reference found, in the words go-fast-html uses for the same things.
