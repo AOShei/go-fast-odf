@@ -32,12 +32,6 @@ import (
 	"github.com/AOShei/go-fast-odf/internal/style"
 )
 
-// Shared warning codes this package raises, by short names.
-const (
-	WarnUnreadContent = gofastcore.WarnInputUnreadContent
-	WarnPartDamaged   = gofastcore.WarnInputStreamDamaged
-)
-
 // Config holds the settings of the public Extractor that concern text
 // documents.
 type Config struct {
@@ -241,7 +235,7 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	// One warning for all the kinds, worded as every go-fast library
 	// words it.
 	if msg := gofastcore.UnreadContentMessage(r.unread); msg != "" {
-		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: WarnUnreadContent, Severity: gofastcore.SeverityWarning,
+		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnInputUnreadContent, Severity: gofastcore.SeverityWarning,
 			Message: msg})
 	}
 	return res, nil

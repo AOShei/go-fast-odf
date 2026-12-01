@@ -450,7 +450,7 @@ func TestStylesAndManifestCaps(t *testing.T) {
 	}
 	doc = extract(t, buf.Bytes(), nil)
 	saysOnce(t, doc, -1, "manifest.xml has more than 131072 entries")
-	if hasWarning(doc, WarnPartDamaged) {
+	if hasWarning(doc, gofastcore.WarnInputStreamDamaged) {
 		t.Error("the manifest is said damaged")
 	}
 }
@@ -550,7 +550,7 @@ func TestMetadataCuts(t *testing.T) {
 	saysOnce(t, doc, -1, "user-defined properties past the first 256", "(2 properties)")
 	saysOnce(t, doc, -1, "names and labels longer than 4096 bytes", "(2 names or labels)")
 	saysOnce(t, doc, -1, "addresses longer than 8192 bytes", "(1 addresses)")
-	if hasWarning(doc, WarnPropertyTruncated) {
+	if hasWarning(doc, "odf.property_truncated") {
 		t.Error("odf.property_truncated raised")
 	}
 	if len(doc.Metadata.Language) != 4096 || len(doc.Metadata.Keywords) != 256 {
@@ -590,7 +590,7 @@ func TestInlinePictureCap(t *testing.T) {
 		`</office:binary-data></draw:image></draw:frame></text:p></office:text></office:body></office:document>`
 	doc := extract(t, []byte(flat), nil)
 	saysOnce(t, doc, 0, "pictures held in the file in more than 64 MiB of base64", "(1 pictures)")
-	if hasWarning(doc, WarnUnreadContent) {
+	if hasWarning(doc, gofastcore.WarnInputUnreadContent) {
 		t.Error("odf.unread_content raised")
 	}
 }

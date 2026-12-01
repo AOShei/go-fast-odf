@@ -153,7 +153,7 @@ func TestEmbeddedDrawing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hasWarning(fdoc, WarnUnreadContent) {
+	if !hasWarning(fdoc, gofastcore.WarnInputUnreadContent) {
 		t.Errorf("a drawing held in a flat file is not said to be unread: %+v", fdoc.AllWarnings())
 	}
 }

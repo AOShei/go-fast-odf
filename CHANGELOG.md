@@ -5,6 +5,15 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Breaking: the deprecated warning constants are removed** (Andrew,
+  2026-12-01, with the minor release): `WarnUnreadContent`,
+  `WarnRegionSplit`, `WarnFormulaNoValue`, `WarnPartDamaged` and
+  `WarnControlCharsRemoved`, which had core's shared values since v0.2.0,
+  and `WarnPropertyTruncated` (`odf.property_truncated`), raised by no
+  version since v0.1.2. Use go-fast-core's `WarnInputUnreadContent`,
+  `WarnTableRegionSplit`, `WarnTableFormulaNoValue`,
+  `WarnInputStreamDamaged` and `WarnTextControlCharactersRemoved`. The
+  codes raised do not change.
 - **What the XML scanner's bounds cut is said** (core v0.2.0,
   `Stats.Cuts`): attributes past the 1,024th of one tag, attribute values
   cut, element names kept in part, namespace declarations not read,

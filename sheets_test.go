@@ -171,7 +171,7 @@ func TestSpreadsheetLimits(t *testing.T) {
 	}
 	sb.WriteString(`</table:table></office:spreadsheet>`)
 	doc = extract(t, bodyDoc(t, sheetMIME, "", sb.String()), nil)
-	if len(doc.Parts[0].Blocks) != 100 || !doc.Parts[0].Has(WarnRegionSplit) {
+	if len(doc.Parts[0].Blocks) != 100 || !doc.Parts[0].Has(gofastcore.WarnTableRegionSplit) {
 		t.Errorf("diagonal: %d blocks", len(doc.Parts[0].Blocks))
 	}
 }

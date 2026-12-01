@@ -35,65 +35,6 @@ const (
 	DefaultMaxCells = 20_000_000
 )
 
-// Warning codes specific to this library. Each states a fact about the
-// file. Of the codes shared by all go-fast libraries this library raises,
-// besides those about parts and limits:
-//
-//	input.active_content      the package holds macros (Basic or other
-//	                          scripts), event handlers, a link that runs
-//	                          a macro, or an applet
-//	input.external_reference  a linked picture, a section linked to
-//	                          another file, a plug-in or floating frame,
-//	                          an instruction to reload from an address;
-//	                          the message is core's
-//	                          ExternalReferenceMessage, naming the kinds
-//	                          found
-//	input.repaired            the archive's directory could not be read;
-//	                          the members were found by their own headers
-//	input.ambiguous           the archive names a member twice, in two
-//	                          ways, or has two members with one name
-//	text.tracked_changes      the document has tracked changes
-//	child.failed              an embedded file could not be taken out
-//	                          of the package to be handed on
-//	structure.heading_level_clamped
-//
-// What the file declares about display is on the blocks, spans, table
-// regions and parts (gofastcore.Display), not in warnings.
-const (
-	// WarnUnreadContent was odf.unread_content, raised when the document holds content of a kind this version does not read.
-	//
-	// Deprecated: the event is go-fast-core's shared code input.unread_content
-	// (gofastcore.WarnInputUnreadContent) since v0.2.0; this name has that value.
-	WarnUnreadContent = gofastcore.WarnInputUnreadContent
-	// WarnRegionSplit was odf.region_split, raised when a sparse area of a sheet was written as one-row tables.
-	//
-	// Deprecated: the event is go-fast-core's shared code table.region_split
-	// (gofastcore.WarnTableRegionSplit) since v0.2.0; this name has that value.
-	WarnRegionSplit = gofastcore.WarnTableRegionSplit
-	// WarnFormulaNoValue was odf.formula_no_value, raised when formula cells have no stored result.
-	//
-	// Deprecated: the event is go-fast-core's shared code table.formula_no_value
-	// (gofastcore.WarnTableFormulaNoValue) since v0.2.0; this name has that value.
-	WarnFormulaNoValue = gofastcore.WarnTableFormulaNoValue
-	// WarnPartDamaged was odf.part_damaged, raised when a supporting stream (manifest, styles, metadata) could not be read to its end.
-	//
-	// Deprecated: the event is go-fast-core's shared code input.stream_damaged
-	// (gofastcore.WarnInputStreamDamaged) since v0.2.0; this name has that value.
-	WarnPartDamaged = gofastcore.WarnInputStreamDamaged
-	// WarnPropertyTruncated was raised by v0.1.1 and earlier when a
-	// metadata value was cut at 64 KiB or keywords or user-defined
-	// properties past 256 were left out.
-	//
-	// Deprecated: these cuts are reported as gofastcore.WarnLimitExceeded,
-	// as every bound that cuts output is; this code is no longer raised.
-	WarnPropertyTruncated = "odf.property_truncated"
-	// WarnControlCharsRemoved was odf.control_characters_removed, raised when control characters with no meaning as text were removed.
-	//
-	// Deprecated: the event is go-fast-core's shared code text.control_characters_removed
-	// (gofastcore.WarnTextControlCharactersRemoved) since v0.2.0; this name has that value.
-	WarnControlCharsRemoved = gofastcore.WarnTextControlCharactersRemoved
-)
-
 // Extractor extracts OpenDocument files. The zero value is ready to use
 // and safe for concurrent use. Its fields are the settings only this
 // library has; everything else is in gofastcore.Options.
