@@ -5,6 +5,44 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Image map areas keep their address.** The notes of an image map's
+  area (its `svg:title` and `svg:desc`) carry the area's address as a
+  link span over their whole text, with `Options.Spans`; the address was
+  not given. go-fast-html gives the notes of an `area` the same link. An
+  area with an address and no title or description has no note, and its
+  address is still not given; an area with `draw:nohref` has no link. No
+  file of the corpus has an image map: nothing there changes.
+- **`Image.Href`** (core v0.1.33): a picture inside a drawing's link
+  (`draw:a` around a frame, or around a group of frames; in a text, on a
+  slide or a page) or inside a text link (`text:a` around a frame in a
+  paragraph) has the link's address, as a link span over text has it,
+  with `Options.Spans` as links are. It counts against the text budget.
+  `Markdown()` writes the link around the picture. go-fast-html gives a
+  picture inside an `a` the same way. Over the corpus with spans on, the
+  one dev file with a `draw:a` (`tika-testODTEmbeddedImageLink.odt`)
+  gains its picture's address; no held-out file changes; with spans off
+  nothing changes.
+- **`input.external_reference` is worded by core's
+  `ExternalReferenceMessage`**, as in every library, and names the kinds
+  of reference found, in the words go-fast-html uses for the same things.
+  It always said `(linked pictures, linked sections)`, whatever was
+  found, and `1 references`; a linked table was called a linked picture
+  or section. Now: `1 reference to a file or address outside the document
+  (a linked table); nothing was fetched`. The metadata's instruction to
+  reload from an address (`meta:auto-reload`) is `an address to reload
+  from`, as go-fast-html words `<meta http-equiv=refresh>` with an
+  address, and is one reference in the number, as core counts a reference
+  of the file as a whole: it was added after the number (`; and an
+  instruction to reload the document from an address`), or alone was a
+  sentence of its own. The references in the content are counted as
+  before. Over the corpus, the message of the 4 dev files that have one
+  changes (a linked table in 2, a linked picture, a linked section); no
+  held-out file has one, and no file an instruction to reload; nothing
+  else changes.
+- **Pins go-fast-core v0.1.33** (after v0.1.31). The pin alone changes
+  no output: over the public corpus's OpenDocument files (192 dev, 68
+  held-out) and the repository's test data, with spans on and off, every
+  document is the same as on v0.1.31.
 - **A table's header rows may be all its rows**, where the file declares
   them so: a one-row table on a slide whose first row takes the header
   styles, a table whose rows are all in `table:table-header-rows`, a

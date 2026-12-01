@@ -69,6 +69,9 @@ type Result struct {
 	Warnings []gofastcore.Warning
 	// ActiveContent counts scripts, macro links and event handlers.
 	ActiveContent int
+	// External counts the references to files or addresses outside the
+	// document by kind; Warnings has their input.external_reference.
+	External Refs
 }
 
 var errStop = errors.New("odt: reading stopped")
@@ -77,6 +80,10 @@ var errStop = errors.New("odt: reading stopped")
 type ctxt struct {
 	hidden gofastcore.Display // reasons the file declares for all of it
 	list   *listCtx           // the list it is in, if any
+	// link is the address of the link a drawing is in (draw:a, or text:a
+	// around a drawing in a paragraph), with Options.Spans: a picture
+	// there links to it (Image.Href).
+	link string
 }
 
 type reader struct {
@@ -120,7 +127,7 @@ type reader struct {
 	images   map[string]imageInfo
 	dataSent map[string]bool
 
-	external    int
+	external    Refs
 	active      int
 	unread      map[string]int
 	unreadOrder []string
@@ -228,9 +235,10 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		res.Stored = st
 	}
 	res.ActiveContent = r.active
-	if r.external > 0 {
+	res.External = r.external
+	if n := r.external.Total(); n > 0 {
 		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnInputExternalReference, Severity: gofastcore.SeverityWarning,
-			Message: fmt.Sprintf("%d references to files or addresses outside the document (linked pictures, linked sections); nothing was fetched", r.external)})
+			Message: gofastcore.ExternalReferenceMessage(n, r.external.Detail())})
 	}
 	for _, what := range r.unreadOrder {
 		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: WarnUnreadContent, Severity: gofastcore.SeverityWarning,
@@ -342,7 +350,7 @@ func (r *reader) emit(dst *[]gofastcore.Block, b gofastcore.Block) bool {
 	if r.stopped {
 		return false
 	}
-	if !r.budget.Take(gofastcore.BlockCost + len(b.Text) + len(b.Marker)) {
+	if !r.budget.Take(int(cost(&b))) {
 		r.stop(textCut)
 		return false
 	}
@@ -350,9 +358,14 @@ func (r *reader) emit(dst *[]gofastcore.Block, b gofastcore.Block) bool {
 	return true
 }
 
-// cost is what emit charged for a block.
+// cost is what emit charged for a block: an image's link counts as a
+// link target over text does.
 func cost(b *gofastcore.Block) int64 {
-	return int64(gofastcore.BlockCost + len(b.Text) + len(b.Marker))
+	n := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
+	if b.Image != nil {
+		n += len(b.Image.Href)
+	}
+	return int64(n)
 }
 
 // alive checks for cancellation now and then.
@@ -477,7 +490,7 @@ func (r *reader) section(c ctxt, dst *[]gofastcore.Block) {
 		}
 		if s.Space() == ns.Text && (string(s.Local()) == "section-source" || string(s.Local()) == "dde-source") {
 			if href := r.attr(ns.XLink, "href"); href != "" || string(s.Local()) == "dde-source" {
-				r.external++
+				r.external[RefSection]++
 			}
 			s.Skip()
 			continue
