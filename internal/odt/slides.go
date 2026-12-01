@@ -148,12 +148,15 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 				switch class {
 				case "title":
 					b.Kind, b.Level, b.Marker, b.Ordered = gofastcore.KindHeading, 1, "", false
+					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
 				case "footer", "date-time", "page-number":
 					markerInText(b)
 					b.Kind, b.Level = gofastcore.KindFooter, 0
+					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
 				case "header":
 					markerInText(b)
 					b.Kind, b.Level = gofastcore.KindHeader, 0
+					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
 				}
 			}
 			if len(it.blocks) > 0 {
@@ -450,6 +453,7 @@ func (r *reader) masterItems(height float64) []gofastcore.Block {
 			}
 			markerInText(b)
 			b.Kind, b.Level = kind, 0
+			delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
 		}
 		if len(it.blocks) > 0 {
 			items = append(items, it)

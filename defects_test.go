@@ -3,7 +3,7 @@ package gofastodf
 import (
 	"testing"
 
-	_ "github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core"
 )
 
 // TestHeaderTable: a table in a header or footer is one header or footer
@@ -19,4 +19,42 @@ func TestHeaderTable(t *testing.T) {
 		`<style:master-page style:name="Other"><style:header>` + table + `</style:header></style:master-page>`
 	data := textDoc(t, "", `<text:p>Body</text:p>`, member{name: "styles.xml", data: stylesXML("", "", master)})
 	check(t, body(t, extract(t, data, nil)), "header Left head\tRight head/Second\trow\nheader Under\nparagraph Body\nfooter{hidden} Left head\tRight head/Second\trow")
+}
+
+// TestStyleKinds: paragraph styles whose names declare a kind, read by
+// go-fast-core's KindOfStyle as every library reads them, through
+// style:parent-style-name: Title is a heading of level 1 with
+// Attrs["style"] "title", Subtitle one of level 2, Quotations a quote,
+// Preformatted Text code. A text:p in a heading style stays a paragraph,
+// and a text:h keeps its own level.
+func TestStyleKinds(t *testing.T) {
+	common := `<style:style style:name="Title" style:family="paragraph"/><style:style style:name="Subtitle" style:family="paragraph"/>` +
+		`<style:style style:name="Quotations" style:family="paragraph"/><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph"/>` +
+		`<style:style style:name="Heading_20_1" style:family="paragraph" style:default-outline-level="1"/>` +
+		`<style:style style:name="My_20_Title" style:family="paragraph" style:parent-style-name="Title"/>`
+	auto := `<style:style style:name="P1" style:family="paragraph" style:parent-style-name="My_20_Title"/>`
+	data := textDoc(t, auto, `<text:p text:style-name="Title">The title</text:p><text:p text:style-name="Subtitle">The subtitle</text:p>`+
+		`<text:p text:style-name="Quotations">A quotation</text:p><text:p text:style-name="Preformatted_20_Text">x <text:s/>:= <text:s/>1</text:p>`+
+		`<text:p text:style-name="P1">Inherited title</text:p><text:p text:style-name="Heading_20_1">Not a heading</text:p>`+
+		`<text:h text:style-name="Title" text:outline-level="3">Own level</text:h>`,
+		member{name: "styles.xml", data: stylesXML(common, "", "")})
+	b := body(t, extract(t, data, nil))
+	check(t, b, "heading1 The title\nheading2 The subtitle\nquote1 A quotation\ncode x  :=  1\nheading1 Inherited title\nparagraph Not a heading\nheading3 Own level")
+	for i, want := range []string{"title", "subtitle", "", "", "title", "", ""} {
+		if got := b[i].Attrs[gofastcore.AttrStyle]; got != want {
+			t.Errorf("block %d style %q, want %q", i, got, want)
+		}
+	}
+}
+
+// TestStyleKindInHeader: a Title paragraph in a header is header text,
+// with no style attribute.
+func TestStyleKindInHeader(t *testing.T) {
+	master := `<style:master-page style:name="Standard"><style:header><text:p text:style-name="Title">Head</text:p></style:header></style:master-page>`
+	data := textDoc(t, "", `<text:p>Body</text:p>`, member{name: "styles.xml", data: stylesXML(`<style:style style:name="Title" style:family="paragraph"/>`, "", master)})
+	b := body(t, extract(t, data, nil))
+	check(t, b, "header Head\nparagraph Body")
+	if len(b[0].Attrs) != 0 {
+		t.Errorf("attrs %v", b[0].Attrs)
+	}
 }

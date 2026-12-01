@@ -557,6 +557,7 @@ func (r *reader) masterPages(part *gofastcore.Part) (headers, footers []gofastco
 				case b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote && b.Kind != gofastcore.KindThematicBreak:
 					b.MarkerInText()
 					b.Kind, b.Level, b.Ordered = kind, 0, false
+					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's
 				}
 				key := b.Kind.String() + "\x00" + b.Text + "\x00" + b.Display.String()
 				if b.Image == nil && seen[key] {

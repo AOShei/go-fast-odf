@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/num"
@@ -97,6 +98,12 @@ type Resolved struct {
 	// HorizontalLine says the style is, or inherits from, LibreOffice's
 	// "Horizontal Line" paragraph style.
 	HorizontalLine bool
+	// Kind is what the name of the style, or of the nearest style it
+	// inherits from whose name declares one, declares (go-fast-core's
+	// KindOfStyle: Title, Subtitle, Quotations, Preformatted Text and the
+	// others); HasKind says one does.
+	Kind    gofastcore.StyleKind
+	HasKind bool
 }
 
 // Scope says which automatic styles apply: those of content.xml or those
@@ -657,6 +664,10 @@ func (set *Set) resolve(sc Scope, family, name string, r Resolved) Resolved {
 	for i := len(chain) - 1; i >= 0; i-- {
 		apply(&r, chain[i])
 	}
+	if family == "paragraph" {
+		r.Kind, r.HasKind = set.kindOf(sc, name)
+		r.HorizontalLine = r.HasKind && r.Kind.Kind == gofastcore.KindThematicBreak
+	}
 	if len(set.cache) < MaxStyles {
 		set.cache[k] = r
 	}
@@ -701,15 +712,32 @@ func apply(r *Resolved, st *Style) {
 	if st.master != "" {
 		r.Master = st.master
 	}
-	if st.family == "paragraph" && (st.name == "Horizontal_20_Line" || st.name == "Horizontal Line") {
-		r.HorizontalLine = true
-	}
+
 	if st.boxHidden != Unset {
 		r.BoxHidden = st.boxHidden == On
 	}
 	if st.noBgObj != Unset {
 		r.NoMasterObjects = st.noBgObj == On
 	}
+}
+
+// kindOf returns what the name of a paragraph style declares (core's
+// KindOfStyle), or the name of the nearest style it inherits from that
+// declares something: the name of a parent counts even when the file
+// does not define that style, as files that name LibreOffice's built-in
+// "Title" without writing it do.
+func (set *Set) kindOf(sc Scope, name string) (gofastcore.StyleKind, bool) {
+	for i := 0; name != "" && i < maxChain; i++ {
+		if k, ok := gofastcore.KindOfStyle(name); ok {
+			return k, true
+		}
+		st := set.lookup(sc, "paragraph", name)
+		if st == nil {
+			break
+		}
+		name = st.parent
+	}
+	return gofastcore.StyleKind{}, false
 }
 
 // List returns the list style of the given name.

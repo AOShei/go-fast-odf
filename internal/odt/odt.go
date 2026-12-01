@@ -719,6 +719,8 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 		b.Kind = gofastcore.KindListItem
 		b.Level = uint8(min(c.list.depth, 255))
 		b.Ordered = c.list.ordered()
+	case ps.HasKind && ps.Kind.Kind != gofastcore.KindThematicBreak:
+		styleKind(&b, ps.Kind)
 	}
 	if !heading {
 		r.thematicBreak(ps, b.Text == "" && len(p.after) == 0, dst)
@@ -770,6 +772,26 @@ func (r *reader) freePara(p *para) {
 	p.t.Flags = clean.Ligatures
 	*p = para{t: p.t, after: p.after[:0], drawn: p.drawn[:0]}
 	r.freeParas = append(r.freeParas, p)
+}
+
+// styleKind gives a paragraph the kind its paragraph style declares by
+// its name, as go-fast-core's KindOfStyle reads it for every library:
+// Title a heading of level 1 with Attrs["style"] "title", Subtitle one
+// of level 2 with "subtitle", Quotations and the like a quote, Preformatted
+// Text and the like code. A heading style ("Heading 1") on a text:p
+// declares nothing: OpenDocument writes a heading as text:h, and
+// LibreOffice writes a paragraph of a heading style as text:p only once
+// its outline level is taken away.
+func styleKind(b *gofastcore.Block, k gofastcore.StyleKind) {
+	switch {
+	case k.Kind == gofastcore.KindHeading && k.Style != "":
+		b.Kind, b.Level = gofastcore.KindHeading, k.Level
+		b.Attrs = map[string]string{gofastcore.AttrStyle: k.Style}
+	case k.Kind == gofastcore.KindQuote:
+		b.Kind, b.Level = gofastcore.KindQuote, max(k.Level, 1)
+	case k.Kind == gofastcore.KindCode:
+		b.Kind = gofastcore.KindCode
+	}
 }
 
 // thematicBreak emits a break where the file declares one. ODF has no

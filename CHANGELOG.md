@@ -5,6 +5,19 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Paragraph styles that declare a kind** (O6, go-fast-core's
+  `KindOfStyle`, the one table go-fast-ooxml, go-fast-msbin and
+  go-fast-rtf read): a `text:p` in `Title` is a heading of level 1 with
+  `Attrs["style"]` `title`, in `Subtitle` one of level 2 with `subtitle`,
+  in `Quotations` (and Quote, Intense Quote, Block Text) a `quote`, in
+  `Preformatted Text` (and Source Code, Plain Text and the others) a
+  `code` block, through `style:parent-style-name`, also when the file
+  names a parent it does not define. "Horizontal Line" is read by the
+  same table (case and escapes as core reads them). They were plain
+  paragraphs. Bench set: 56 ODT files, 43 headings, 50 quotes and 206
+  code blocks (19 files use Preformatted Text, mostly for prose converted
+  from text or HTML: a named style is a declaration); dev: 1 heading;
+  held-out: 1 file, 57 quotes.
 - **A table in a header or footer is one `header` or `footer` block**
   (O2, core's rule for authors 6), its rows as lines of tab-separated
   cells, as go-fast-ooxml and go-fast-msbin give one; it was a `table`
