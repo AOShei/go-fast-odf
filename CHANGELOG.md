@@ -21,6 +21,14 @@ All notable changes to go-fast-odf are recorded here, in the style of
   7 table pictures no longer given (two of them of tables with no
   text); no held-out file (of 68) and no file of the repository's
   testdata changes.
+- **`input.external_reference` is a warning,** as every other go-fast
+  library raises it (go-fast-html raises it at warning for the same
+  event, a `<meta http-equiv="refresh">` to another address). It was
+  info here, both for links out of the document (linked pictures,
+  linked sections, plug-ins and floating frames, linked objects) and for
+  the metadata's instruction to reload the document from an address
+  (`meta:auto-reload`). Only the severity changes: in 4 dev
+  files of the corpus (of 192), and no held-out file (of 68).
 
 ## v0.4.6
 

@@ -427,7 +427,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		warn(w.Severity, w.Code, w.Message)
 	}
 	if external > 0 {
-		warn(gofastcore.SeverityInfo, gofastcore.WarnInputExternalReference, "the document's metadata tells a reader to reload it from an address; nothing was fetched")
+		warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, "the document's metadata tells a reader to reload it from an address; nothing was fetched")
 	}
 
 	// The parts Options.Parts selects; the stored part comes only with
