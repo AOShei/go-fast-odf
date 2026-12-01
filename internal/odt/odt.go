@@ -405,7 +405,7 @@ func (r *reader) attr(space xmlscan.Space, local string) string {
 
 // skipped are elements at block level that hold no content to read here.
 var skipped = map[string]bool{
-	"sequence-decls": true, "variable-decls": true, "dde-connection-decls": true,
+	"sequence-decls": true, "variable-decls": true,
 	"soft-page-break": true, "bookmark": true, "bookmark-start": true, "bookmark-end": true,
 	"alphabetical-index-auto-mark-file": true, "change-start": true, "change-end": true,
 }
@@ -442,6 +442,8 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 				r.trackedChanges()
 			case local == "user-field-decls":
 				r.userFields()
+			case local == "dde-connection-decls":
+				r.ddeDecls()
 			case local == "change":
 				r.useDeletion(r.attr(ns.Text, "change-id"), dst)
 			case skipped[local], strings.HasSuffix(local, "-source"):
@@ -465,6 +467,9 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 				r.readForms()
 			case "event-listeners", "scripts":
 				r.countActive()
+			case "dde-source":
+				r.act(ActDDE)
+				s.Skip()
 			case "annotation":
 				r.annotation(c, dst)
 			default:
@@ -504,7 +509,13 @@ func (r *reader) section(c ctxt, dst *[]gofastcore.Block) {
 			continue
 		}
 		if s.Space() == ns.Text && (string(s.Local()) == "section-source" || string(s.Local()) == "dde-source") {
-			if href := r.attr(ns.XLink, "href"); href != "" || string(s.Local()) == "dde-source" {
+			switch {
+			case string(s.Local()) == "dde-source":
+				// A section that takes its content from another program
+				// by DDE: active content, as a DDE field is in the Word
+				// libraries (core's fieldcode), not an outside reference.
+				r.act(ActDDE)
+			case r.attr(ns.XLink, "href") != "":
 				r.external[RefSection]++
 			}
 			s.Skip()
@@ -555,6 +566,25 @@ func (r *reader) customProperties(props []meta.Property) {
 		if !r.budget.Take(len(p.Name)) || !r.emit(&r.userVars, b) {
 			r.stop(textCut)
 			return
+		}
+	}
+}
+
+// ddeDecls reads text:dde-connection-decls: each connection to another
+// program by DDE (text:dde-connection-decl), which text:dde-connection
+// fields show the data of, is active content, as a DDE field is in the
+// Word libraries (core's fieldcode). The fields show the data last
+// received, as their text.
+func (r *reader) ddeDecls() {
+	s := &r.s
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k == xmlscan.Start && s.Space() == ns.Text && string(s.Local()) == "dde-connection-decl" {
+			r.act(ActDDE)
 		}
 	}
 }

@@ -118,6 +118,12 @@ func (r *reader) spreadsheet(serr error) []gofastcore.Part {
 			r.readValidations()
 		case s.Space() == ns.Table && (string(s.Local()) == "named-expressions" || string(s.Local()) == "database-ranges"):
 			r.namedRanges("")
+		case s.Space() == ns.Table && string(s.Local()) == "dde-links":
+			// Each link to another program's data by DDE (table:dde-link,
+			// with its office:dde-source), which DDE() formulas read, is
+			// active content; the data it last received is cells that
+			// formulas show.
+			r.ddeLinks()
 		default:
 			s.Skip()
 		}
@@ -143,6 +149,22 @@ func (r *reader) spreadsheet(serr error) []gofastcore.Part {
 		r.limitMsg = ""
 	}
 	return parts
+}
+
+// ddeLinks reads table:dde-links, counting each office:dde-source.
+func (r *reader) ddeLinks() {
+	s := &r.s
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "dde-source" {
+			r.act(ActDDE)
+			s.Skip()
+		}
+	}
 }
 
 // dbHeaders gives a header row to each region that is exactly a database
@@ -436,6 +458,10 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 			r.namedRanges(sheetName)
 		case space == ns.Table && local == "table-source":
 			r.external[RefTable]++
+			s.Skip()
+		case space == ns.Office && local == "dde-source":
+			// A sheet linked to another program's data by DDE.
+			r.act(ActDDE)
 			s.Skip()
 		case space == ns.Table && local == "shapes":
 			r.blocks(ctxt{}, &sh.extra)

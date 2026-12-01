@@ -12,7 +12,7 @@ const (
 	RefObject                // a linked draw:object or draw:object-ole
 	RefPlugin                // draw:plugin
 	RefFrame                 // draw:floating-frame
-	RefSection               // text:section-source, text:dde-source
+	RefSection               // text:section-source
 	RefTable                 // table:table-source
 	RefReload                // meta:auto-reload with an address
 	RefScript                // text:script with an address outside the package

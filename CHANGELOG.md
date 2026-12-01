@@ -5,6 +5,14 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **DDE connections are active content** (O5), as a `DDE` field is in
+  the Word libraries (core's `fieldcode`): each `text:dde-connection-decl`,
+  a section's `text:dde-source` and a sheet's `table:dde-link` or
+  `office:dde-source` ("1 DDE connection, which asks another program for
+  data"). They were not reported, but a section's `text:dde-source`,
+  which counted as a linked section in `input.external_reference` and no
+  longer does. The data last received stays the text. No file of the
+  corpus or the bench sets has one.
 - **A script is not text** (O4): the code of a `text:script` was read
   into its paragraph ("Before alert('x'); after.") and not counted. It is
   now a `code` block of the stored part, `stored=macro`, `language` its
