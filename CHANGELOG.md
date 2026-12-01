@@ -5,6 +5,13 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **`Image.Href` is given whatever `Options.Spans` says** (Andrew's
+  decision D5, as go-fast-ooxml, go-fast-msbin and go-fast-rtf give it):
+  it is the image's own field, not a span, for a picture in a `draw:a`
+  and for one in a `text:a`. It still counts against the text budget.
+  With spans on nothing changes; with spans off, over the corpus, the one
+  dev file with a linked picture (`tika-testODTEmbeddedImageLink.odt`)
+  gains its address, and nothing else changes.
 - **Image map areas keep their address.** The notes of an image map's
   area (its `svg:title` and `svg:desc`) carry the area's address as a
   link span over their whole text, with `Options.Spans`; the address was

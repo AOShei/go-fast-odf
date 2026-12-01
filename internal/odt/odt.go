@@ -81,8 +81,8 @@ type ctxt struct {
 	hidden gofastcore.Display // reasons the file declares for all of it
 	list   *listCtx           // the list it is in, if any
 	// link is the address of the link a drawing is in (draw:a, or text:a
-	// around a drawing in a paragraph), with Options.Spans: a picture
-	// there links to it (Image.Href).
+	// around a drawing in a paragraph), whatever Options.Spans says: a
+	// picture there links to it (Image.Href).
 	link string
 }
 
@@ -577,7 +577,11 @@ type run struct {
 	eff    style.Resolved // the style, with what it declares about display
 	inline gofastcore.Style
 	href   string
-	hidden gofastcore.Display // reasons declared by fields (hidden text) and containers
+	// rawLink is the address of the text:a the run is in, as the file
+	// writes it, for a drawing there (Image.Href) when href is not kept
+	// (no spans).
+	rawLink string
+	hidden  gofastcore.Display // reasons declared by fields (hidden text) and containers
 }
 
 type para struct {
