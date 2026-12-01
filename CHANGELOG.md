@@ -5,6 +5,12 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Cell links in the tables of texts, slides and drawings** (B6): with
+  `Options.Spans`, a cell that holds a link says where it links to (its
+  first link) in `Table.Cells`, as a sheet's cell does and as go-fast-rtf
+  gives a table's; the link was only a span lost in the cell's text.
+  Bench set: 862 cells in 99 ODT files and 23 in 1 ODP file; the corpus:
+  none.
 - **DDE connections are active content** (O5), as a `DDE` field is in
   the Word libraries (core's `fieldcode`): each `text:dde-connection-decl`,
   a section's `text:dde-source` and a sheet's `table:dde-link` or

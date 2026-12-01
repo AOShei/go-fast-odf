@@ -126,3 +126,21 @@ func TestDDE(t *testing.T) {
 		t.Errorf("sheet: active %+v", w)
 	}
 }
+
+// TestTableCellLinks: with Options.Spans, a cell of a text document's
+// table that holds a link says where it links to in Table.Cells, as a
+// sheet's cell does (and go-fast-rtf's tables), once for each copy of a
+// repeated cell.
+func TestTableCellLinks(t *testing.T) {
+	data := textDoc(t, "", `<table:table table:name="T"><table:table-row>`+cell("Plain")+
+		`<table:table-cell table:number-columns-repeated="2"><text:p>See <text:a xlink:href="https://example.org/a">a</text:a> and <text:a xlink:href="https://example.org/b">b</text:a></text:p></table:table-cell>`+
+		`</table:table-row></table:table>`)
+	b := body(t, extract(t, data, &gofastcore.Options{Spans: true}))
+	want := []gofastcore.CellDetail{{Row: 0, Col: 1, Href: "https://example.org/a"}, {Row: 0, Col: 2, Href: "https://example.org/a"}}
+	if len(b) != 1 || b[0].Table == nil || len(b[0].Table.Cells) != 2 || b[0].Table.Cells[0] != want[0] || b[0].Table.Cells[1] != want[1] {
+		t.Errorf("cells %+v", b[0].Table)
+	}
+	if b := body(t, extract(t, data, nil)); b[0].Table.Cells != nil {
+		t.Errorf("without spans: %+v", b[0].Table.Cells)
+	}
+}
