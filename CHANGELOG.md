@@ -5,6 +5,11 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Pins go-fast-core v0.1.34** (after v0.1.33): `UnreadContentMessage`
+  (used below), the DOS code pages 437 and 850 and 20 GB18030 pairs
+  corrected in core's `charset`, which this library does not use (an
+  OpenDocument file is XML in UTF-8). The pin alone changes no document
+  over the corpus's OpenDocument files (192 dev, 68 held-out).
 - **`Image.Href` is given whatever `Options.Spans` says** (Andrew's
   decision D5, as go-fast-ooxml, go-fast-msbin and go-fast-rtf give it):
   it is the image's own field, not a span, for a picture in a `draw:a`
