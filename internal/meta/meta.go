@@ -33,6 +33,17 @@ type Result struct {
 	// Refresh is the address an auto-reload element tells a reader to
 	// load, or "".
 	Refresh string
+	// Custom are the user-defined properties (meta:user-defined), in the
+	// order of the file: given as blocks of the stored part, with the
+	// stored kind custom_property, as every go-fast library gives the
+	// properties an author or a program defined.
+	Custom []Property
+}
+
+// Property is a user-defined property: its name, cleaned and bounded as
+// a name, and its value as the file writes it.
+type Property struct {
+	Name, Value string
 }
 
 // Bounds on the metadata kept.
@@ -153,8 +164,7 @@ func ReadFrom(s *xmlscan.Scanner, res *Result) {
 				continue
 			}
 			users++
-			key := res.name(raw)
-			extra(m, "custom:"+key, v)
+			res.Custom = append(res.Custom, Property{Name: res.name(raw), Value: v})
 		}
 	}
 	switch {

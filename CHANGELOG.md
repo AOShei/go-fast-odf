@@ -5,6 +5,15 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Breaking: user-defined properties are stored data** (core v0.2.0's
+  stored kind `custom_property`): each `meta:user-defined` is a paragraph
+  of the stored part, first there, its value as text and its name in
+  `Attrs["name"]`, as every go-fast library now gives a property the
+  author or a program defined. It was `Metadata.Extra["custom:<name>"]`.
+  Over the corpus and bench files: 3,170 properties in 730 files (54 in
+  12 dev files, 22 in 2 held-out, 3,094 in 716 bench files). The program
+  that wrote the file stays `Metadata.Application` only (core removed
+  the stored kind `generator`, which this library never wrote).
 - **Breaking: the deprecated warning constants are removed** (Andrew,
   2026-12-01, with the minor release): `WarnUnreadContent`,
   `WarnRegionSplit`, `WarnFormulaNoValue`, `WarnPartDamaged` and

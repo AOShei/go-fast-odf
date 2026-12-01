@@ -26,6 +26,7 @@ import (
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
+	"github.com/AOShei/go-fast-odf/internal/meta"
 	"github.com/AOShei/go-fast-odf/internal/ns"
 	"github.com/AOShei/go-fast-odf/internal/num"
 	"github.com/AOShei/go-fast-odf/internal/odpkg"
@@ -41,6 +42,9 @@ type Config struct {
 	// Lost is what bounds left out of the metadata and manifest, said
 	// on the document.
 	Lost Lost
+	// Custom are the document's user-defined properties, which go first
+	// in the stored part.
+	Custom []meta.Property
 }
 
 // Result is what reading the document gave.
@@ -178,6 +182,9 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	// scanner is released).
 	defer func() { pkg.NoteCuts("content.xml", &r.s.Stats) }()
 	r.sc = style.Content
+	// The properties come first in the stored part; the scanner is set,
+	// so that a budget they spend stops it as any other.
+	r.customProperties(cfg.Custom)
 	serr := set.Read(&r.s, style.Content)
 	if serr == nil {
 		for res.Kind == "" {
@@ -534,6 +541,21 @@ func (r *reader) blockAt(c ctxt, dst *[]gofastcore.Block) {
 		s.Skip()
 	default:
 		r.blocks(c, dst)
+	}
+}
+
+// customProperties gives the document's user-defined properties as
+// paragraphs of the stored part, with the stored kind custom_property
+// and the property's name in Attrs["name"], as every go-fast library
+// gives a property the author or a program defined.
+func (r *reader) customProperties(props []meta.Property) {
+	for _, p := range props {
+		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.Value,
+			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredCustomProperty, gofastcore.AttrName: p.Name}}
+		if !r.budget.Take(len(p.Name)) || !r.emit(&r.userVars, b) {
+			r.stop(textCut)
+			return
+		}
 	}
 }
 

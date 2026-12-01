@@ -45,7 +45,8 @@
 // slide for each slide, a drawing a part of kind page for each page,
 // numbered from 1. When the whole document is read
 // (Options.Parts unset) and it keeps values it never shows (user field
-// declarations, named ranges, form controls placed nowhere), a last part
+// declarations, named ranges, form controls placed nowhere, user-defined
+// properties), a last part
 // of kind stored holds them. Embedded documents are handed to
 // Options.Child and listed in Document.Children.
 //
