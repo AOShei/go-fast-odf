@@ -5,6 +5,19 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **The text of a QR code and of a signature line is read.** LibreOffice
+  keeps the text a QR code encodes in `loext:qrcode office:string-value`
+  and a signature line's suggested signer (name, title, e-mail address)
+  and instructions to the signer in attributes of `loext:signatureline`,
+  both in the frame beside the picture; they were skipped. Each is now a
+  `note` of type `attribute` (core's type for text an element keeps in
+  an attribute), `Attrs["attribute"]` the attribute's name, after the
+  frame's picture, with no display reason as every attribute note, and
+  also with `ImagesNone`. Over the corpus with spans and cells on: 1 dev
+  file changes, `lo-qrcode-properties.odt` gaining
+  "www.libreoffice.org" (and, with `-images none`, losing its
+  `part.no_text`); nothing else changes.
+
 - **Text written on a picture is read.** `draw:image` can hold
   paragraphs and lists (LibreOffice writes the text typed on a picture
   there), which were skipped. They are now blocks after the picture's

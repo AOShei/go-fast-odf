@@ -144,6 +144,17 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 			}
 			r.addUnread("plug-ins and floating frames")
 			s.Skip()
+		case space == ns.LOExt && local == "qrcode":
+			// The text a QR code encodes, which the picture beside it
+			// draws as a code.
+			r.attrNote(dst, ns.Office, "string-value", "office:string-value")
+			s.Skip()
+		case space == ns.LOExt && local == "signatureline":
+			// Who is asked to sign, and the instructions for them.
+			for _, a := range signatureAttrs {
+				r.attrNote(dst, ns.LOExt, a, "loext:"+a)
+			}
+			s.Skip()
 		case space == ns.SVG && local == "title":
 			title = r.plain(s.AppendText(nil))
 		case space == ns.SVG && local == "desc":
@@ -179,6 +190,29 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 	copy((*dst)[imgAt+1:], (*dst)[imgAt:])
 	(*dst)[imgAt] = *img
 }
+
+// signatureAttrs are the attributes of loext:signatureline that hold
+// text: the suggested signer's name, title and e-mail address, and the
+// instructions to the signer.
+var signatureAttrs = []string{"suggested-signer-name", "suggested-signer-title", "suggested-signer-email", "signing-instructions"}
+
+// attrNote gives the text an element of a frame keeps in the attribute
+// space:local (of the element whose Start is current) as a note of type
+// attribute, named name. As every attribute note, it has no display
+// reason.
+func (r *reader) attrNote(dst *[]gofastcore.Block, space xmlscan.Space, local, name string) {
+	v, _ := r.s.Attr(space, local)
+	text := r.plain(v)
+	if text == "" {
+		return
+	}
+	r.emit(dst, gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, attrAttribute: name}})
+}
+
+// attrAttribute is the key of Attrs naming the attribute of an attribute
+// note, as go-fast-html and go-fast-xml name it.
+const attrAttribute = "attribute"
 
 func (r *reader) plain(b []byte) string {
 	v, removed := clean.String(b, clean.Prose)

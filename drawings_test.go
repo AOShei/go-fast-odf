@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
@@ -188,4 +189,54 @@ paragraph ABC
 list_item1[•] SVG With Text
 paragraph{hidden} Draft
 paragraph Below`)
+}
+
+// TestQRCodeAndSignatureLine: the text a QR code encodes
+// (loext:qrcode office:string-value) and the signer's name, title,
+// e-mail address and instructions of a signature line
+// (loext:signatureline) are attribute notes after the frame's picture,
+// with no display reason, whatever Options.Images says.
+func TestQRCodeAndSignatureLine(t *testing.T) {
+	data := textDoc(t, "",
+		`<text:p>Scan<draw:frame draw:name="Shape1"><draw:image xlink:href="Pictures/q.svg"><text:p/></draw:image>`+
+			`<draw:image xlink:href="Pictures/q.png"/>`+
+			`<loext:qrcode office:string-value=" www.libreoffice.org " loext:qrcode-errorcorrection="low" loext:qrcode-border="5"/></draw:frame></text:p>`+
+			`<text:p>Sign<draw:frame draw:name="Sig" draw:display="none"><draw:image xlink:href="Pictures/s.svg"/>`+
+			`<loext:signatureline loext:id="{1}" loext:suggested-signer-name="Ada Lovelace" loext:suggested-signer-title="Director"`+
+			` loext:suggested-signer-email="ada@example.com" loext:signing-instructions="Sign here." loext:show-sign-date="true"/></draw:frame></text:p>`+
+			`<text:p><draw:frame><draw:image xlink:href="Pictures/q.svg"/><loext:qrcode office:string-value=""/></draw:frame></text:p>`,
+		member{name: "Pictures/q.svg", data: "<svg/>"}, member{name: "Pictures/q.png", data: "png"}, member{name: "Pictures/s.svg", data: "<svg/>"})
+	b := body(t, extract(t, data, nil))
+	check(t, b, `
+paragraph Scan
+image
+note www.libreoffice.org
+paragraph Sign
+image{hidden}
+note Ada Lovelace
+note Director
+note ada@example.com
+note Sign here.
+image`)
+	want := []string{"office:string-value", "loext:suggested-signer-name", "loext:suggested-signer-title", "loext:suggested-signer-email", "loext:signing-instructions"}
+	var got []string
+	for _, x := range b {
+		if x.Kind == gofastcore.KindNote {
+			if x.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteAttribute {
+				t.Errorf("note type %q", x.Attrs[gofastcore.AttrNoteType])
+			}
+			got = append(got, x.Attrs["attribute"])
+		}
+	}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("attributes %v, want %v", got, want)
+	}
+	check(t, body(t, extract(t, data, &gofastcore.Options{Images: gofastcore.ImagesNone})), `
+paragraph Scan
+note www.libreoffice.org
+paragraph Sign
+note Ada Lovelace
+note Director
+note ada@example.com
+note Sign here.`)
 }
