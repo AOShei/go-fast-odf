@@ -5,6 +5,20 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A table in a frame whose first row takes its template's header
+  styles has one header row.** Impress writes
+  `table:use-first-row-styles="true"` where PowerPoint writes
+  `a:tblPr firstRow="1"`, which go-fast-ooxml makes one header row. A
+  table directly in a frame (slides, drawings' pages, frames in text
+  documents) that declares no `table:table-header-rows` now has its
+  first row as `HeaderRows: 1` when it says so; a table of one row has
+  none, as before (a table's header rows are fewer than its rows). A
+  table in a text document's body or in a text box keeps the rule that
+  only `table:table-header-rows` declares header rows. Over the corpus
+  with spans and cells on: 2 dev files (of 192 OpenDocument files)
+  change, 3 tables gaining a header row and nothing else; no held-out
+  file (of 68) and no file of the repository's testdata changes.
+
 - **A table directly in a frame is read.** Impress and Draw write a
   table as `table:table` in a `draw:frame`, which the frame reader
   skipped: the table was lost with nothing said, and a slide holding only

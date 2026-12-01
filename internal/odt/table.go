@@ -34,6 +34,10 @@ type tableIn struct {
 	rows  []rowIn
 	cols  []gofastcore.Display // per column, as far as declared
 	after []gofastcore.Block
+	// declared: the table has table:table-header-rows. firstRow: its
+	// first row is its header unless it declares header rows (a table in
+	// a frame whose template styles the first row as a header).
+	declared, firstRow bool
 }
 
 func repeat(s string) int { return int(min(asked(s), maxRepeat)) }
@@ -59,18 +63,23 @@ func visibility(v string) gofastcore.Display {
 }
 
 // table reads table:table.
-func (r *reader) table(c ctxt, dst *[]gofastcore.Block) { r.namedTable(c, "", dst) }
+func (r *reader) table(c ctxt, dst *[]gofastcore.Block) { r.namedTable(c, "", false, dst) }
 
 // namedTable reads table:table, named by its table:name, else by
-// fallback (the name of the frame that holds it).
-func (r *reader) namedTable(c ctxt, fallback string, dst *[]gofastcore.Block) {
+// fallback (the name of the frame that holds it). inFrame says the table
+// stands directly in a frame (a table of Impress or Draw, or one in a
+// frame of a text document): there, a table that declares no header rows
+// and says its first row takes the header styles of its template
+// (table:use-first-row-styles, as PowerPoint's a:tblPr firstRow) has that
+// row as its header.
+func (r *reader) namedTable(c ctxt, fallback string, inFrame bool, dst *[]gofastcore.Block) {
 	var cuts int64
 	name := r.attr(ns.Table, "name")
 	if name == "" {
 		name = fallback
 	}
 	name = cutName(name, &cuts)
-	t := &tableIn{}
+	t := &tableIn{firstRow: inFrame && r.attr(ns.Table, "use-first-row-styles") == "true"}
 	r.tableBody(c, t, false)
 	if r.stopped {
 		return
@@ -112,6 +121,7 @@ func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
 		case "table-columns", "table-header-columns", "table-column-group", "table-rows", "table-row-group":
 			r.tableBody(c, t, header)
 		case "table-header-rows":
+			t.declared = true
 			r.tableBody(c, t, true)
 		case "table-row":
 			r.row(c, t, header)
@@ -257,6 +267,9 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 	}
 	if len(tb.Rows) == 0 {
 		return gofastcore.Block{}, false
+	}
+	if t.firstRow && !t.declared {
+		tb.HeaderRows = 1
 	}
 	if tb.HeaderRows >= len(tb.Rows) {
 		tb.HeaderRows = 0

@@ -77,9 +77,10 @@ func TestSlideTable(t *testing.T) {
 }
 
 // frameTable is a table as Impress and Draw write one: no name of its
-// own (the frame has it), its first row styled by the table's template
-// and not declared a header, and a picture of itself after it (a
-// replacement for programs that cannot read the table).
+// own (the frame has it), its first row styled as the header by the
+// table's template (a header row, but this table has only that row, and
+// a table's header rows are fewer than its rows), and a picture of itself
+// after it (a replacement for programs that cannot read the table).
 const frameTable = `<table:table table:template-name="default" table:use-first-row-styles="true">` +
 	`<table:table-column table:number-columns-repeated="2"/>` +
 	`<table:table-row><table:table-cell><text:p>Pump</text:p></table:table-cell><table:table-cell><text:p>4 bar</text:p></table:table-cell></table:table-row>` +
@@ -180,5 +181,61 @@ table |Pump|4 bar
 paragraph Below`)
 	if len(blocks) == 3 {
 		checkFrameTable(t, blocks[1], "Table1", 0)
+	}
+}
+
+// TestFrameTableFirstRowHeader: in a table directly in a frame, a first
+// row that takes the header styles of the table's template
+// (table:use-first-row-styles, PowerPoint's a:tblPr firstRow) is one
+// header row, unless the table declares its header rows; a table in a
+// text document's body or in a text box has only the header rows it
+// declares.
+func TestFrameTableFirstRowHeader(t *testing.T) {
+	row := func(a, b string) string {
+		return `<table:table-row><table:table-cell><text:p>` + a + `</text:p></table:table-cell><table:table-cell><text:p>` + b + `</text:p></table:table-cell></table:table-row>`
+	}
+	table := func(attrs, rows string) string { return `<table:table` + attrs + `>` + rows + `</table:table>` }
+	firstRow := ` table:use-first-row-styles="true"`
+	twoRows := row("Pump", "Pressure") + row("P1", "4 bar")
+	declared := `<table:table-header-rows>` + row("Pump", "Pressure") + row("Unit", "bar") + `</table:table-header-rows>` + row("P1", "4")
+	repeated := `<table:table-row table:number-rows-repeated="2"><table:table-cell><text:p>x</text:p></table:table-cell></table:table-row>` + row("P1", "4 bar")
+	cases := []struct {
+		name, frame string
+		want        int
+	}{
+		{"first row", table(firstRow, twoRows), 1},
+		{"no first row styles", table("", twoRows), 0},
+		{"first row styles off", table(` table:use-first-row-styles="false"`, twoRows), 0},
+		{"declared header rows", table(firstRow, declared), 2},
+		{"first row repeated", table(firstRow, repeated), 1},
+		{"one row", table(firstRow, row("Pump", "Pressure")), 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `<office:presentation><draw:page draw:name="page1"><draw:frame draw:name="T" svg:x="2cm" svg:y="5cm">` + tc.frame + `</draw:frame></draw:page></office:presentation>`
+			blocks := extract(t, bodyDoc(t, slideMIME, "", body), nil).Parts[0].Blocks
+			if len(blocks) != 1 || blocks[0].Table == nil {
+				t.Fatalf("blocks %s", summary(blocks))
+			}
+			if got := blocks[0].Table.HeaderRows; got != tc.want {
+				t.Errorf("header rows %d, want %d", got, tc.want)
+			}
+		})
+	}
+	// In a text document: in a frame, the rule holds; in the body and in
+	// a text box, it does not.
+	data := textDoc(t, "",
+		`<text:p>A<draw:frame draw:name="T1">`+table(firstRow, twoRows)+`</draw:frame></text:p>`+
+			table(firstRow, twoRows)+
+			`<text:p>B<draw:frame draw:name="T2"><draw:text-box>`+table(firstRow, twoRows)+`</draw:text-box></draw:frame></text:p>`)
+	b := body(t, extract(t, data, nil))
+	var got []int
+	for _, x := range b {
+		if x.Table != nil {
+			got = append(got, x.Table.HeaderRows)
+		}
+	}
+	if !slices.Equal(got, []int{1, 0, 0}) {
+		t.Errorf("header rows %v, want [1 0 0]; blocks %s", got, summary(b))
 	}
 }

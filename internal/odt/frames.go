@@ -114,7 +114,7 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 			// the frame's content: a picture beside it is a drawing of
 			// it for programs that cannot read tables, even of a table
 			// with no text, which gives no block.
-			r.namedTable(c, frameName, dst)
+			r.namedTable(c, frameName, true, dst)
 			replaced = true
 		case space == ns.Draw && local == "image":
 			if img != nil {
