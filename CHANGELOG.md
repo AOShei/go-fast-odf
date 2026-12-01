@@ -107,6 +107,12 @@ All notable changes to go-fast-odf are recorded here, in the style of
   paragraph's or heading's text, as go-fast-rtf and go-fast-msbin anchor
   one. Bench set: 1,608 anchors in 255 ODT files (none had one); dev: 13
   in 3 files; held-out: 4 in 3 files.
+- **Cost of reading style kinds** (with O6): what a paragraph style's
+  name declares is worked out once for each style and the styles that
+  inherit from it, automatic styles ("P12") are passed over, and the
+  resolved style keeps it as a number. O6 as first written made the
+  bench ODT files take 2.5% more instructions; with this, the round's
+  features cost 1.5% there (28.2 to 28.6 billion). Output identical.
 - **Paragraph styles that declare a kind** (O6, go-fast-core's
   `KindOfStyle`, the one table go-fast-ooxml, go-fast-msbin and
   go-fast-rtf read): a `text:p` in `Title` is a heading of level 1 with

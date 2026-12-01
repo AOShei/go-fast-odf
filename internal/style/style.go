@@ -71,6 +71,8 @@ type Style struct {
 	noBgObj   Tri        // On: the slide does not show its master's objects
 	hf        [NumHF]Tri // Off: the page does not show its header, footer, date or number
 	name      string
+	kind      Kind // what the name declares, once kindRead
+	kindRead  bool
 }
 
 // The header and footer fields of a slide, a drawing's page or a notes
@@ -122,9 +124,71 @@ type Resolved struct {
 	// Kind is what the name of the style, or of the nearest style it
 	// inherits from whose name declares one, declares (go-fast-core's
 	// KindOfStyle: Title, Subtitle, Quotations, Preformatted Text and the
-	// others); HasKind says one does.
-	Kind    gofastcore.StyleKind
-	HasKind bool
+	// others), as a number (StyleKind gives it): a Resolved is copied
+	// with every run of text, and is kept small.
+	Kind Kind
+}
+
+// Kind is what a paragraph style's name declares, by number: 0 nothing.
+type Kind uint8
+
+// The kinds a name declares, as core's KindOfStyle gives them.
+const (
+	KindNone Kind = iota
+	KindTitle
+	KindSubtitle
+	KindQuote
+	KindCode
+	KindBreak
+	KindHeading // heading of level 1; KindHeading+n-1 of level n, to 10
+)
+
+// kindOfStyle returns the number of what core's KindOfStyle says a name
+// declares.
+func kindOfStyle(name string) Kind {
+	// Every name the table has is four letters or more, its second a
+	// letter: the automatic styles ("P1", "P123") are none of them.
+	if len(name) < len("code") || (name[1]|0x20 < 'a' || name[1]|0x20 > 'z') {
+		return KindNone
+	}
+	k, ok := gofastcore.KindOfStyle(name)
+	switch {
+	case !ok:
+		return KindNone
+	case k.Style == gofastcore.StyleTitle:
+		return KindTitle
+	case k.Style == gofastcore.StyleSubtitle:
+		return KindSubtitle
+	case k.Kind == gofastcore.KindQuote:
+		return KindQuote
+	case k.Kind == gofastcore.KindCode:
+		return KindCode
+	case k.Kind == gofastcore.KindThematicBreak:
+		return KindBreak
+	case k.Kind == gofastcore.KindHeading && k.Level >= 1 && k.Level <= 10:
+		return KindHeading + Kind(k.Level-1)
+	}
+	return KindNone
+}
+
+// StyleKind returns what the kind is, as core's KindOfStyle gives it, and
+// false for none.
+func (k Kind) StyleKind() (gofastcore.StyleKind, bool) {
+	switch {
+	case k == KindTitle:
+		return gofastcore.StyleKind{Kind: gofastcore.KindHeading, Level: 1, Style: gofastcore.StyleTitle}, true
+	case k == KindSubtitle:
+		return gofastcore.StyleKind{Kind: gofastcore.KindHeading, Level: 2, Style: gofastcore.StyleSubtitle}, true
+	case k == KindQuote:
+		return gofastcore.StyleKind{Kind: gofastcore.KindQuote, Level: 1}, true
+	case k == KindCode:
+		return gofastcore.StyleKind{Kind: gofastcore.KindCode}, true
+	case k == KindBreak:
+		return gofastcore.StyleKind{Kind: gofastcore.KindThematicBreak}, true
+	case k >= KindHeading && k < KindHeading+10:
+		return gofastcore.StyleKind{Kind: gofastcore.KindHeading, Level: uint8(k-KindHeading) + 1}, true
+	}
+	return gofastcore.StyleKind{}, false
 }
 
 // Scope says which automatic styles apply: those of content.xml or those
@@ -829,8 +893,8 @@ func (set *Set) resolve(sc Scope, family, name string, r Resolved) Resolved {
 		apply(&r, chain[i])
 	}
 	if family == "paragraph" {
-		r.Kind, r.HasKind = set.kindOf(sc, name)
-		r.HorizontalLine = r.HasKind && r.Kind.Kind == gofastcore.KindThematicBreak
+		r.Kind = set.kindOf(sc, name)
+		r.HorizontalLine = r.Kind == KindBreak
 	}
 	if len(set.cache) < MaxStyles {
 		set.cache[k] = r
@@ -895,18 +959,36 @@ func apply(r *Resolved, st *Style) {
 // declares something: the name of a parent counts even when the file
 // does not define that style, as files that name LibreOffice's built-in
 // "Title" without writing it do.
-func (set *Set) kindOf(sc Scope, name string) (gofastcore.StyleKind, bool) {
-	for i := 0; name != "" && i < maxChain; i++ {
-		if k, ok := gofastcore.KindOfStyle(name); ok {
-			return k, true
-		}
+func (set *Set) kindOf(sc Scope, name string) Kind {
+	// What a style and its ancestors declare is worked out once for the
+	// style (kindRead), and kept for the styles that inherit from it.
+	var walked [maxChain]*Style
+	n := 0
+	k := KindNone
+	for ; name != "" && n < maxChain; n++ {
 		st := set.lookup(sc, "paragraph", name)
 		if st == nil {
+			k = kindOfStyle(name)
 			break
 		}
+		if st.kindRead {
+			k = st.kind
+			break
+		}
+		if own := kindOfStyle(name); own != KindNone {
+			st.kind, st.kindRead = own, true
+			k = own
+			break
+		}
+		walked[n] = st
 		name = st.parent
 	}
-	return gofastcore.StyleKind{}, false
+	for _, st := range walked[:n] {
+		if st != nil {
+			st.kind, st.kindRead = k, true
+		}
+	}
+	return k
 }
 
 // List returns the list style of the given name.

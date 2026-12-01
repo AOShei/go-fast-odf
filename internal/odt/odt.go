@@ -762,8 +762,10 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 		b.Kind = gofastcore.KindListItem
 		b.Level = uint8(min(c.list.depth, 255))
 		b.Ordered = c.list.ordered()
-	case ps.HasKind && ps.Kind.Kind != gofastcore.KindThematicBreak:
-		styleKind(&b, ps.Kind)
+	case ps.Kind != style.KindNone && ps.Kind != style.KindBreak:
+		if k, ok := ps.Kind.StyleKind(); ok {
+			styleKind(&b, k)
+		}
 	}
 	if !heading {
 		r.thematicBreak(ps, b.Text == "" && len(p.after) == 0, dst)
