@@ -81,8 +81,8 @@ type ctxt struct {
 	hidden gofastcore.Display // reasons the file declares for all of it
 	list   *listCtx           // the list it is in, if any
 	// link is the address of the link a drawing is in (draw:a, or text:a
-	// around a drawing in a paragraph), with Options.Spans: a picture
-	// there links to it (Image.Href).
+	// around a drawing in a paragraph), whatever Options.Spans says: a
+	// picture there links to it (Image.Href).
 	link string
 }
 
@@ -129,8 +129,7 @@ type reader struct {
 
 	external    Refs
 	active      int
-	unread      map[string]int
-	unreadOrder []string
+	unread      []gofastcore.Unread // content not read, by kind, in the order met
 	validations map[string]validation
 	dbRanges    []dbRange // database ranges with a header row
 	delOrder    []string  // deletion ids in document order
@@ -163,7 +162,6 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		usedDel:   map[string]bool{},
 		images:    map[string]imageInfo{},
 		dataSent:  map[string]bool{},
-		unread:    map[string]int{},
 
 		seenObjects: map[string]bool{},
 		controls:    map[string]*control{},
@@ -240,21 +238,25 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnInputExternalReference, Severity: gofastcore.SeverityWarning,
 			Message: gofastcore.ExternalReferenceMessage(n, r.external.Detail())})
 	}
-	for _, what := range r.unreadOrder {
+	// One warning for all the kinds, worded as every go-fast library
+	// words it.
+	if msg := gofastcore.UnreadContentMessage(r.unread); msg != "" {
 		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: WarnUnreadContent, Severity: gofastcore.SeverityWarning,
-			Message: fmt.Sprintf("%d %s not read", r.unread[what], what)})
+			Message: msg})
 	}
 	return res, nil
 }
 
-// addUnread counts content of a kind that is not read. The kinds are
-// kept in the order met, not in a map's order, so that the output and
-// the code paths taken do not vary from run to run.
-func (r *reader) addUnread(what string) {
-	if r.unread[what] == 0 {
-		r.unreadOrder = append(r.unreadOrder, what)
+// addUnread counts a piece of content that is not read, of the kind named
+// one for a single piece and many for any other number.
+func (r *reader) addUnread(one, many string) {
+	for i := range r.unread {
+		if r.unread[i].One == one {
+			r.unread[i].N++
+			return
+		}
 	}
-	r.unread[what]++
+	r.unread = append(r.unread, gofastcore.Unread{N: 1, One: one, Many: many})
 }
 
 // textBody reads the body of a text document, whose office:text element
@@ -577,7 +579,11 @@ type run struct {
 	eff    style.Resolved // the style, with what it declares about display
 	inline gofastcore.Style
 	href   string
-	hidden gofastcore.Display // reasons declared by fields (hidden text) and containers
+	// rawLink is the address of the text:a the run is in, as the file
+	// writes it, for a drawing there (Image.Href) when href is not kept
+	// (no spans).
+	rawLink string
+	hidden  gofastcore.Display // reasons declared by fields (hidden text) and containers
 }
 
 type para struct {

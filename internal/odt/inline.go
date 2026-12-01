@@ -158,7 +158,11 @@ func (r *reader) inline(p *para, ru run, depth int) {
 			r.inlineText(p, ru, local)
 		case ns.Draw:
 			at := len(p.after)
-			r.drawing(ctxt{hidden: reasons(&ru) & gofastcore.DisplayHidden, link: ru.href}, &p.after)
+			link := ru.href
+			if !r.opts.Spans && ru.rawLink != "" {
+				link = r.address(ru.rawLink)
+			}
+			r.drawing(ctxt{hidden: reasons(&ru) & gofastcore.DisplayHidden, link: link}, &p.after)
 			p.drawn = append(p.drawn, [2]int{at, len(p.after)})
 		case ns.Office:
 			switch local {
@@ -198,6 +202,7 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 			r.active++
 		}
 		inner := ru
+		inner.rawLink = href // for a drawing in the link (Image.Href)
 		if r.opts.Spans {
 			inner.href = r.address(href)
 			if inner.href != "" && !r.budget.Take(len(inner.href)) {

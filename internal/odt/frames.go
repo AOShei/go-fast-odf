@@ -55,12 +55,10 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 		if isMacro(href) {
 			r.active++
 		}
-		if r.opts.Spans {
-			// A picture in the link links where it goes, as text in a
-			// text:a does.
-			if l := r.address(href); l != "" {
-				c.link = l
-			}
+		// A picture in the link links where it goes (Image.Href), with
+		// or without spans: the link is the image's own field.
+		if l := r.address(href); l != "" {
+			c.link = l
 		}
 		r.drawChildren(c, dst)
 	case "g":
@@ -162,7 +160,11 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 					r.external[RefFrame]++
 				}
 			}
-			r.addUnread("plug-ins and floating frames")
+			if local == "plugin" {
+				r.addUnread("plug-in", "plug-ins")
+			} else {
+				r.addUnread("floating frame", "floating frames")
+			}
 			s.Skip()
 		case space == ns.LOExt && local == "qrcode":
 			// The text a QR code encodes, which the picture beside it

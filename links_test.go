@@ -21,9 +21,9 @@ func imageHrefs(doc *gofastcore.Document) []string {
 }
 
 // TestImageHref: a picture inside a drawing's link (draw:a), or inside a
-// text link in a paragraph, has the link's address in Image.Href, with
-// Options.Spans, as go-fast-html gives an img inside an a; an image
-// map's areas are not this.
+// text link in a paragraph, has the link's address in Image.Href, whether
+// or not Options.Spans asks for spans, as go-fast-html gives an img inside
+// an a; an image map's areas are not this.
 func TestImageHref(t *testing.T) {
 	png := member{name: "Pictures/a.png", data: "png"}
 	pic := func(alt string) string {
@@ -42,12 +42,9 @@ func TestImageHref(t *testing.T) {
 			`<draw:area-rectangle xlink:href="https://example.org/m"><svg:title>Area</svg:title></draw:area-rectangle></draw:image-map></draw:frame></text:p>`, "M="},
 	} {
 		data := textDoc(t, "", c.body, png)
-		if got := strings.Join(imageHrefs(extract(t, data, spans)), "|"); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
-		}
-		for _, b := range extract(t, data, nil).AllBlocks() {
-			if b.Image != nil && b.Image.Href != "" {
-				t.Errorf("%s without spans: href %q", c.name, b.Image.Href)
+		for _, opts := range []*gofastcore.Options{spans, nil} {
+			if got := strings.Join(imageHrefs(extract(t, data, opts)), "|"); got != c.want {
+				t.Errorf("%s (spans %v): got %q, want %q", c.name, opts != nil, got, c.want)
 			}
 		}
 	}
@@ -55,13 +52,15 @@ func TestImageHref(t *testing.T) {
 	// On a slide, as Impress writes a picture with a link.
 	slide := `<office:presentation><draw:page draw:name="S1"><draw:a xlink:href="https://example.org/s">` +
 		`<draw:frame svg:x="1cm" svg:y="1cm"><draw:image xlink:href="Pictures/a.png"/><svg:desc>Logo</svg:desc></draw:frame></draw:a></draw:page></office:presentation>`
-	doc := extract(t, bodyDoc(t, slideMIME, "", slide, png), spans)
-	if got := strings.Join(imageHrefs(doc), "|"); got != "Logo=https://example.org/s" {
-		t.Errorf("slide: %q", got)
+	for _, opts := range []*gofastcore.Options{spans, nil} {
+		doc := extract(t, bodyDoc(t, slideMIME, "", slide, png), opts)
+		if got := strings.Join(imageHrefs(doc), "|"); got != "Logo=https://example.org/s" {
+			t.Errorf("slide (spans %v): %q", opts != nil, got)
+		}
 	}
 
 	// Markdown writes the link around the picture.
-	doc = extract(t, textDoc(t, "", `<text:p><draw:a xlink:href="https://example.org/">`+pic("Logo")+`</draw:a></text:p>`, png), spans)
+	doc := extract(t, textDoc(t, "", `<text:p><draw:a xlink:href="https://example.org/">`+pic("Logo")+`</draw:a></text:p>`, png), spans)
 	var md bytes.Buffer
 	if err := doc.WriteMarkdown(&md, nil); err != nil {
 		t.Fatal(err)
@@ -77,23 +76,25 @@ func TestImageHrefBudget(t *testing.T) {
 	png := member{name: "Pictures/a.png", data: "png"}
 	long := strings.Repeat("x", 4000)
 	data := textDoc(t, "", `<text:p><draw:a xlink:href="`+long+`"><draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame></draw:a></text:p>`, png)
-	at := func(limit int) bool {
-		doc := extract(t, data, &gofastcore.Options{Spans: true, Limits: gofastcore.Limits{MaxTextBytes: int64(limit)}})
-		return len(imageHrefs(doc)) == 1
-	}
-	// Find the least budget that gives the picture, then check that the
-	// address is in it.
-	lo, hi := 0, 1<<20
-	for lo < hi {
-		m := (lo + hi) / 2
-		if at(m) {
-			hi = m
-		} else {
-			lo = m + 1
+	for _, spans := range []bool{true, false} {
+		at := func(limit int) bool {
+			doc := extract(t, data, &gofastcore.Options{Spans: spans, Limits: gofastcore.Limits{MaxTextBytes: int64(limit)}})
+			return len(imageHrefs(doc)) == 1
 		}
-	}
-	if lo < gofastcore.BlockCost+len(long) {
-		t.Errorf("the picture is given with a budget of %d, less than a block and its address (%d)", lo, gofastcore.BlockCost+len(long))
+		// Find the least budget that gives the picture, then check that
+		// the address is in it.
+		lo, hi := 0, 1<<20
+		for lo < hi {
+			m := (lo + hi) / 2
+			if at(m) {
+				hi = m
+			} else {
+				lo = m + 1
+			}
+		}
+		if lo < gofastcore.BlockCost+len(long) {
+			t.Errorf("spans %v: the picture is given with a budget of %d, less than a block and its address (%d)", spans, lo, gofastcore.BlockCost+len(long))
+		}
 	}
 }
 
@@ -131,5 +132,25 @@ func TestAreaLinks(t *testing.T) {
 	}
 	if got := strings.Join(notes(extract(t, data, nil)), "|"); got != "svg:title:Go to X|svg:desc:Section X|svg:desc:Y|svg:title:No link" {
 		t.Errorf("without spans: %s", got)
+	}
+}
+
+// TestUnreadContentMessage: content not read is one input.unread_content
+// for the document, every kind in it, worded by core's
+// UnreadContentMessage as every go-fast library words it.
+func TestUnreadContentMessage(t *testing.T) {
+	body := `<text:p>` +
+		`<draw:frame><draw:object xlink:href="./Object 1"/></draw:frame>` +
+		`<draw:frame><draw:object xlink:href="./Object 2"/></draw:frame>` +
+		`<draw:frame><draw:plugin xlink:href="p.swf"/></draw:frame>` +
+		`<draw:frame><draw:floating-frame xlink:href="f.html"/></draw:frame></text:p>`
+	var got []string
+	for _, w := range extract(t, textDoc(t, "", body), nil).AllWarnings() {
+		if w.Code == gofastcore.WarnInputUnreadContent {
+			got = append(got, w.Message)
+		}
+	}
+	if want := "2 embedded objects, 1 floating frame, 1 plug-in"; len(got) != 1 || got[0] != want {
+		t.Errorf("unread content: %q, want %q", got, want)
 	}
 }
