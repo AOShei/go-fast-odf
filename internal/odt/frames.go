@@ -67,7 +67,11 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	}
 	switch string(s.Local()) {
 	case "frame":
-		r.frame(c, dst)
+		if r.inNotes {
+			r.notesFrame(c, dst)
+		} else {
+			r.frame(c, dst)
+		}
 	case "a":
 		href := r.attr(ns.XLink, "href")
 		if isMacro(href) {
@@ -88,7 +92,12 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	case "control":
 		r.placeControl(c, dst)
 	case "image":
-		r.imageAt(c, "", dst)
+		if r.inNotes {
+			r.addUnread(unreadNotesPicture, unreadNotesPictures)
+			s.Skip()
+		} else {
+			r.imageAt(c, "", dst)
+		}
 	default:
 		// A shape: its text is block content; the rest of it is geometry.
 		r.blocks(c, dst)
@@ -111,6 +120,122 @@ func (r *reader) drawChildren(c ctxt, dst *[]gofastcore.Block) {
 			}
 		}
 	}
+}
+
+// The kinds of what a notes page holds besides text and tables, as
+// go-fast-ooxml names them in input.unread_content.
+const (
+	unreadNotesPicture  = "picture in speaker notes"
+	unreadNotesPictures = "pictures in speaker notes"
+	unreadNotesChart    = "chart in speaker notes"
+	unreadNotesCharts   = "charts in speaker notes"
+	unreadNotesObject   = "object in speaker notes"
+	unreadNotesObjects  = "objects in speaker notes"
+	unreadNotesMedia    = "audio or video clip in speaker notes"
+	unreadNotesMedias   = "audio or video clips in speaker notes"
+)
+
+// notesFrame reads a draw:frame of a notes page or a notes master, whose
+// Start is current. Speaker notes are text with its formatting, as
+// go-fast-ooxml reads them: a text box's text and a table are read; a
+// picture, a chart, another object and a sound or video are not given
+// but counted in input.unread_content by kind ("picture in speaker
+// notes" and the others), an object given in two forms (an object and
+// its replacement picture) once.
+func (r *reader) notesFrame(c ctxt, dst *[]gofastcore.Block) {
+	s := &r.s
+	frameName := r.attr(ns.Draw, "name")
+	picture := false
+	kind := "" // of an object, its singular
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		space, local := s.Space(), string(s.Local())
+		switch {
+		case space == ns.Draw && local == "text-box":
+			r.blocks(c, dst)
+		case space == ns.Table && local == "table":
+			r.namedTable(c, frameName, true, dst)
+		case space == ns.Draw && local == "image":
+			picture = true
+			s.Skip()
+		case space == ns.Draw && (local == "object" || local == "object-ole"):
+			if kind == "" {
+				kind = r.notesObject(local == "object-ole")
+			} else {
+				s.Skip()
+			}
+		case space == ns.Draw && local == "plugin":
+			if r.attr(ns.XLink, "href") != "" {
+				r.external[RefPlugin]++
+			}
+			if kind == "" {
+				kind = unreadNotesMedia
+			}
+			s.Skip()
+		case space == ns.Draw && local == "applet":
+			r.act(ActApplet)
+			s.Skip()
+		case space == ns.Office && local == "event-listeners":
+			r.countActive()
+		default:
+			s.Skip()
+		}
+	}
+	switch kind {
+	case unreadNotesChart:
+		r.addUnread(unreadNotesChart, unreadNotesCharts)
+	case unreadNotesObject:
+		r.addUnread(unreadNotesObject, unreadNotesObjects)
+	case unreadNotesMedia:
+		r.addUnread(unreadNotesMedia, unreadNotesMedias)
+	case "":
+		if picture {
+			r.addUnread(unreadNotesPicture, unreadNotesPictures)
+		}
+	}
+}
+
+// notesObject reads draw:object or draw:object-ole of a notes page, whose
+// Start is current, and says what kind of thing it is: a chart (a
+// sub-document of the chart's media type, or holding chart:chart) or
+// another object. It is not read further; a link outside the package is
+// counted as one, as elsewhere.
+func (r *reader) notesObject(ole bool) string {
+	s := &r.s
+	href := r.attr(ns.XLink, "href")
+	if href != "" && odpkg.IsExternal(href) {
+		r.external[RefObject]++
+	}
+	kind := unreadNotesObject
+	switch {
+	case ole:
+		s.Skip()
+	case href == "":
+		// Held in the element (a flat file).
+		depth := s.Depth()
+		for {
+			k := s.Next()
+			if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+				break
+			}
+			if k == xmlscan.Start && s.Space() == ns.Chart && string(s.Local()) == "chart" {
+				kind = unreadNotesChart
+			}
+		}
+	default:
+		s.Skip()
+		if member := odpkg.Resolve(href); member != "" && r.pkg.MediaType(member+"/") == mimeChart {
+			kind = unreadNotesChart
+		}
+	}
+	return kind
 }
 
 // groupInOrder reads the shapes of a group (draw:g), whose Start is

@@ -5,6 +5,24 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Speaker notes are text with its formatting, as in go-fast-ooxml**
+  (Andrew, 2026-12-01):
+  - a picture, a chart, another embedded object or a sound or video on a
+    notes page or the notes master is no longer given as a block (or an
+    embedded document) but counted in `input.unread_content` with
+    go-fast-ooxml's kinds ("picture in speaker notes", "chart in speaker
+    notes", "object in speaker notes", "audio or video clip in speaker
+    notes"), an object and its replacement picture once;
+  - a list item's label in the notes is not given, as go-fast-ooxml gives
+    none (it was put in the note's text);
+  - the notes master's header, footer and own text after a slide's notes
+    come in the order the notes master stores them, as go-fast-ooxml
+    gives them (its own text came first); as before, and as go-fast-ooxml
+    gives them only for a slide with a notes slide, only a slide with a
+    notes page (`presentation:notes`, which LibreOffice writes for every
+    slide) has them.
+  Corpus and bench sets: one bench ODP file changes (3 notes lose their
+  label "1."); no notes there hold a picture or an object.
 - **Performance: a sheet's regions are found in one pass** (O16): the
   cells of a band are put in their column groups by a search among the
   groups, not a pass over the band for each group, which cost the band's
