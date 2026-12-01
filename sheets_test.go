@@ -64,8 +64,8 @@ func TestSpreadsheet(t *testing.T) {
 	check(t, data.Blocks, `
 table{hidden} |Name|When|Secret |Ann|2026-03-04|3 |Bob|14:30:00|white
 table |Total| |Yes|
-note pick one
 note Yes/No
+note pick one
 note =.$Lists.A1:A3`)
 	b := data.Blocks
 	if b[0].Loc.Range != "A1:C3" || b[1].Loc.Range != "E7:F8" || len(b[1].Table.Merges) != 1 {
@@ -87,11 +87,13 @@ note =.$Lists.A1:A3`)
 	if !date {
 		t.Errorf("no date type: %+v", b[0].Table.Cells)
 	}
-	if b[2].Loc.Range != "F8" || b[2].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteComment || b[2].Attrs[gofastcore.AttrAuthor] != "Rev" {
-		t.Errorf("comment %+v", b[2])
+	// The table's notes follow it in the order of their cells (E8, then
+	// F8), and at one cell the comment comes before the list.
+	if b[3].Loc.Range != "F8" || b[3].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteComment || b[3].Attrs[gofastcore.AttrAuthor] != "Rev" {
+		t.Errorf("comment %+v", b[3])
 	}
-	if b[3].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteChoices || b[3].Loc.Range != "E8" || b[3].Attrs[gofastcore.AttrField] != "v1" {
-		t.Errorf("choices %+v", b[3])
+	if b[2].Attrs[gofastcore.AttrNoteType] != gofastcore.NoteChoices || b[2].Loc.Range != "E8" || b[2].Attrs[gofastcore.AttrField] != "v1" {
+		t.Errorf("choices %+v", b[2])
 	}
 	hid := map[string]bool{}
 	for _, h := range b[0].Table.Display {

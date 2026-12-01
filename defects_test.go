@@ -144,3 +144,27 @@ func TestTableCellLinks(t *testing.T) {
 		t.Errorf("without spans: %+v", b[0].Table.Cells)
 	}
 }
+
+// TestSheetOrder: a sheet's blocks follow their cells, as go-fast-ooxml
+// orders them (core's rules 8 and 9): a note on a cell of a table follows
+// that table, before the next table; a note outside every table, and a
+// drop-down list, stand at their cell; a shape anchored to a cell stands
+// there, after the notes, and is not part of the cell's text; a table
+// that floats over the sheet (table:shapes) comes last.
+func TestSheetOrder(t *testing.T) {
+	body := `<office:spreadsheet><table:content-validations><table:content-validation table:name="v" table:condition="of:cell-content-is-in-list(&quot;x&quot;;&quot;y&quot;)"/></table:content-validations>` +
+		`<table:table table:name="S"><table:shapes><draw:frame draw:name="Page"><draw:text-box><text:p>On the page</text:p></draw:text-box></draw:frame></table:shapes>` +
+		`<table:table-row>` + cell("A1") + `<table:table-cell><office:annotation><text:p>On A1's table</text:p></office:annotation><text:p>B1</text:p></table:table-cell></table:table-row>` +
+		`<table:table-row>` + cell("A2") + cell("B2") + `</table:table-row>` +
+		`<table:table-row><table:table-cell/><table:table-cell/><table:table-cell table:content-validation-name="v"><office:annotation><text:p>Alone</text:p></office:annotation>` +
+		`<draw:frame draw:name="Box"><draw:text-box><text:p>In a box</text:p></draw:text-box></draw:frame></table:table-cell></table:table-row>` +
+		`<table:table-row>` + cell("A4") + `</table:table-row>` +
+		`</table:table></office:spreadsheet>`
+	b := extract(t, bodyDoc(t, sheetMIME, "", body), nil).Parts[0].Blocks
+	check(t, b, "table |A1|B1 |A2|B2\nnote On A1's table\nnote Alone\nnote x/y\nparagraph In a box\ntable |A4\nparagraph On the page")
+	for i, want := range []string{"A1:B2", "B1", "C3", "C3", "C3", "A4", ""} {
+		if b[i].Loc.Range != want {
+			t.Errorf("block %d range %q, want %q", i, b[i].Loc.Range, want)
+		}
+	}
+}

@@ -5,6 +5,20 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **A sheet's blocks follow their cells** (O1, core's rules 8 and 9, as
+  go-fast-ooxml orders them): a table at its first cell, a comment at its
+  cell, a drop-down list at the first cell it is for, a drawing at the
+  cell it is anchored to; at one cell a table, then notes, then drawings;
+  a comment or list on a cell of a table follows that table directly, in
+  the order of the table's cells, comments before lists at one cell. All
+  the tables came first, then every comment, then every list. **A
+  drawing anchored to a cell** (a text box, picture or chart that is a
+  child of `table:table-cell`) is blocks of its own at the cell: its text
+  was read into the cell's text, and a chart's title and data became
+  cells. Bench set: 198 ODS files change; 7,614 paragraphs, 12 list items
+  and 69 chart captions come out of cells, which leaves 79 tables that
+  held only them; dev: 3 files (the notes move up to their tables, and
+  one text box leaves its cell); held-out: none.
 - **Cell links in the tables of texts, slides and drawings** (B6): with
   `Options.Spans`, a cell that holds a link says where it links to (its
   first link) in `Table.Cells`, as a sheet's cell does and as go-fast-rtf

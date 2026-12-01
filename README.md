@@ -104,10 +104,12 @@ One part of kind `sheet` per `table:table`, `Name` the sheet name, `Display` `hi
 - **Merged cells** (`number-columns-spanned`, `number-rows-spanned`) are `Merges`; overlapping merges after the first are dropped.
 - With `Options.Cells`, `Table.Cells` has each cell's formula (`table:formula` as written, never evaluated), and its type and stored value where the text does not show the value (`number`, `date`, `bool`). With `Options.Spans`, a cell's link is its `href`.
 - **Display**: collapsed or filtered rows and columns are `DisplayCells` regions with `hidden`; a cell's style is read for `text:display="none"` and for `loext:opacity` of 0.
-- **Comments** (`office:annotation` in a cell) are `note` blocks of type `comment` with `Loc.Range` the cell.
-- **Validation lists** (`cell-content-is-in-list`) are `note` blocks of type `choices` after the tables, `Loc.Range` the bounding range of the cells that use the validation, `field` its name. A list of values gives one per line; a list taken from cells gives `=` and the reference as the file writes it.
+- **Comments** (`office:annotation` in a cell) are `note` blocks of type `comment` with `Loc.Range` the cell; so are the notes a cell's text holds (a footnote, a field's code), each of its kind.
+- **Validation lists** (`cell-content-is-in-list`) are `note` blocks of type `choices`, `Loc.Range` the bounding range of the cells that use the validation, `field` its name. A list of values gives one per line; a list taken from cells gives `=` and the reference as the file writes it.
+- **Drawings anchored to a cell** (a `draw:frame` or shape that is a child of `table:table-cell`, as ODF anchors one to a cell: a text box, a picture, a chart) are blocks of their own at that cell, `Loc.Range` the cell, and not part of its text, as go-fast-ooxml gives a drawing anchored to a cell. A chart's table is not cells of the sheet.
+- **Order**, as go-fast-ooxml orders a sheet's blocks: they follow the cells they stand at, row by row and, in a row, from left to right: a table at its first cell, a comment at its cell, a list at the first cell it is for, a drawing at the cell it is anchored to. At one cell a table comes first, then notes, then drawings. A note or list on a cell of a table follows that table directly instead (core's rules 8 and 9), the table's notes in the order of their cells and, at one cell, comments before lists; `Loc.Range` stays the note's own cell.
 - **Named ranges, named expressions and database ranges** (workbook-wide and sheet-local, the latter as `Sheet!name`) go to the `stored` part as `name: address` paragraphs with `stored=defined_name`; database ranges also have `Attrs["kind"]="database_range"`.
-- Shapes on a sheet (`table:shapes`) give their text and pictures after the tables.
+- Shapes on a sheet that are anchored to the page, not a cell (`table:shapes`), give their text and pictures after everything else.
 
 ## How a presentation maps
 
