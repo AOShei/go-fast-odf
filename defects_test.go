@@ -168,3 +168,30 @@ func TestSheetOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestFlatMacros: a flat file keeps its Basic libraries in
+// office:scripts; each module's code is read into the stored part, a
+// library linked from another file is counted and not read, and an
+// empty office:scripts, as LibreOffice writes in every flat file, counts
+// nothing.
+func TestFlatMacros(t *testing.T) {
+	flat := func(scripts string) []byte {
+		return []byte(`<office:document` + namespaces + ` xmlns:ooo="http://openoffice.org/2004/office" office:mimetype="application/vnd.oasis.opendocument.text">` +
+			scripts + `<office:body><office:text><text:p>Body</text:p></office:text></office:body></office:document>`)
+	}
+	doc := extract(t, flat(`<office:scripts><office:script script:language="ooo:Basic" xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0"><ooo:libraries>`+
+		`<ooo:library-embedded ooo:name="Standard"><ooo:module ooo:name="Main"><ooo:source-code>Sub Main
+End Sub</ooo:source-code></ooo:module></ooo:library-embedded><ooo:library-linked ooo:name="Tools" xlink:href="file:///lib.xlb"/>`+
+		`</ooo:libraries></office:script></office:scripts>`), nil)
+	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil || w.Message != "1 linked macro library, 1 macro module (read as text into the stored part); none of it is run" {
+		t.Errorf("active %+v", w)
+	}
+	stored := doc.Parts[len(doc.Parts)-1]
+	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 1 || stored.Blocks[0].Text != "Sub Main\nEnd Sub" || stored.Blocks[0].Attrs["library"] != "Standard" {
+		t.Errorf("stored %+v", stored.Blocks)
+	}
+	empty := extract(t, flat(`<office:scripts><office:script script:language="ooo:Basic" xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0"><ooo:libraries/></office:script></office:scripts>`), nil)
+	if hasWarning(empty, gofastcore.WarnInputActiveContent) {
+		t.Error("an empty office:scripts counted")
+	}
+}

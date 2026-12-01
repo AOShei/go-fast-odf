@@ -8,6 +8,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-odf/internal/meta"
+	"github.com/AOShei/go-fast-odf/internal/style"
 )
 
 // The fixed bounds of this package that can leave content out. Each is
@@ -40,6 +41,7 @@ const (
 	capKeywords
 	capUserDefined
 	capSpaces
+	capMacro
 )
 
 // maxValue bounds a cell's stored value and its formula, which are
@@ -81,6 +83,7 @@ var caps = [...]capInfo{
 	capKeywords:    {what: "keywords past the first " + strconv.Itoa(meta.MaxKeywords) + " were left out", unit: "keywords", doc: true},
 	capUserDefined: {what: "user-defined properties past the first " + strconv.Itoa(meta.MaxUserDefined) + " were left out", unit: "properties", doc: true},
 	capSpaces:      {what: "spaces past " + strconv.Itoa(maxSpaces) + " asked for by one text:s were left out", unit: "spaces"},
+	capMacro:       {what: "the code of a module of macros past " + strconv.Itoa(style.MaxCode>>20) + " MiB was cut there", unit: "modules", doc: true},
 }
 
 // Lost is what the bounds left out before the document's body was read

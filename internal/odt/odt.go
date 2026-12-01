@@ -132,6 +132,7 @@ type reader struct {
 
 	external    Refs
 	acts        Actives
+	bodyModules []style.Module      // modules of macros an office:scripts in the body holds
 	unread      []gofastcore.Unread // content not read, by kind, in the order met
 	validations map[string]validation
 	dbRanges    []dbRange // database ranges with a header row
@@ -216,9 +217,10 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	r.unplacedControls()
+	r.macros(append(set.Modules, r.bodyModules...))
 	// Said with those removed from the metadata, in one warning.
 	res.Removed = r.removed
-	r.unplacedControls()
 	// What the metadata and manifest lost, with what the body lost that
 	// belongs to no part: one warning per bound.
 	r.lost(capMetaValue, cfg.Lost.MetaValues)

@@ -118,12 +118,28 @@ func TestCancelled(t *testing.T) {
 
 func TestActiveAndEmpty(t *testing.T) {
 	data := textDoc(t, "", `<text:p><text:a xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic">run</text:a></text:p>`,
-		member{name: "Basic/Standard/Module1.xml", data: "<x/>"})
+		member{name: "Basic/Standard/Module1.xml", data: `<?xml version="1.0" encoding="UTF-8"?>` +
+			`<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">` +
+			`<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Module1" script:language="StarBasic">Sub Main
+  MsgBox "hi"
+End Sub
+</script:module>`},
+		member{name: "Basic/Standard/script-lb.xml", data: "<x/>"},
+		member{name: "Scripts/python/tool.py", data: "print(1)"})
 	doc := extract(t, data, nil)
-	// Worded by core's ActiveContentMessage, each kind with its number.
+	// Worded by core's ActiveContentMessage, each kind with its number;
+	// a Basic module's code is read into the stored part, as
+	// go-fast-ooxml reads a VBA module's.
 	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil || w.Severity != gofastcore.SeverityInfo ||
-		w.Message != "1 link that runs a macro or script, 1 macro module; none of it is run" {
+		w.Message != "1 link that runs a macro or script, 1 macro module (read as text into the stored part), 1 script file; none of it is run" {
 		t.Errorf("active content warning %+v", w)
+	}
+	stored := doc.Parts[len(doc.Parts)-1]
+	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 1 || stored.Blocks[0].Kind != gofastcore.KindCode ||
+		stored.Blocks[0].Text != "Sub Main\n  MsgBox \"hi\"\nEnd Sub" || stored.Blocks[0].Attrs[gofastcore.AttrStored] != gofastcore.StoredMacro ||
+		stored.Blocks[0].Attrs[gofastcore.AttrName] != "Module1" || stored.Blocks[0].Attrs["library"] != "Standard" ||
+		stored.Blocks[0].Attrs[gofastcore.AttrLanguage] != "StarBasic" {
+		t.Errorf("stored %+v", stored.Blocks)
 	}
 	empty := extract(t, textDoc(t, "", ""), nil)
 	if !empty.Parts[0].Has(gofastcore.WarnPartNoText) {

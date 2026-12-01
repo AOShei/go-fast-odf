@@ -188,10 +188,12 @@ type Set struct {
 	count     int
 	Truncated bool // more styles than MaxStyles; the rest were left out
 	Damaged   bool // a stream's styles could not be read to their end
-	// Macros and Events count the modules of macros and the event
-	// handlers that office:scripts and office:event-listeners hold, in
-	// styles.xml and before the body of content.xml (CountActive).
-	Macros, Events int
+	// Modules are the modules of macros, and Events counts the event
+	// handlers, that office:scripts and office:event-listeners hold, in
+	// styles.xml and before the body of content.xml (ReadActive).
+	Modules []Module
+	Events  int
+	flat    bool // the styles were read from a flat file
 
 	// The styles and list styles are made in slabs, kept with the set when
 	// it is reused (see Get). A slab is never grown in place, so that a
@@ -274,7 +276,7 @@ func (set *Set) Release() {
 	clear(set.masters)
 	set.outline = nil
 	set.count = 0
-	set.Truncated, set.Damaged, set.Macros, set.Events = false, false, 0, 0
+	set.Truncated, set.Damaged, set.Modules, set.Events, set.flat = false, false, nil, 0, false
 	set.styles.reset()
 	set.lists.reset()
 	set.chainBuf = set.chainBuf[:0]
@@ -351,6 +353,7 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 	}
 	defer c.Close()
 	defer pkg.NoteCuts("styles.xml", &s.Stats)
+	set.flat = pkg.Flat()
 	return set.Read(&s, Styles)
 }
 
@@ -391,8 +394,15 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 			case "body":
 				return nil // the styles come before the body
 			case "scripts", "event-listeners":
-				m, e := CountActive(s)
-				set.Macros += m
+				if sc == Styles && set.flat {
+					// A flat file is one document, read for its styles
+					// and again for its content: what it holds is
+					// counted once, with the content.
+					s.Skip()
+					continue
+				}
+				m, e := ReadActive(s, set.Modules)
+				set.Modules = m
 				set.Events += e
 			case "automatic-styles":
 				where = &set.auto[sc]
@@ -534,13 +544,32 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 	}
 }
 
-// CountActive reads past the current element (office:scripts,
-// office:event-listeners) and counts the active content it holds: the
-// modules of macros (ooo:module in a flat file, whose libraries are
-// written there, and a library linked from another file) and the event
-// handlers (script:event-listener, presentation:event-listener), one
-// each.
-func CountActive(s *xmlscan.Scanner) (modules, events int) {
+// Module is a module of macros: in a flat file, an ooo:module of a
+// library office:scripts holds, with its code (ooo:source-code); a
+// library linked from another file (ooo:library-linked) is one with
+// Linked set and no code.
+type Module struct {
+	Library, Name, Language, Code string
+	Linked                        bool
+	// Cut says the code was cut at MaxCode.
+	Cut bool
+}
+
+// MaxCode bounds the code of one module of macros kept.
+const MaxCode = 16 << 20
+
+// maxModules bounds the modules of macros kept.
+const maxModules = 1 << 12
+
+// ReadActive reads past the current element (office:scripts,
+// office:event-listeners) and returns the active content it holds: the
+// modules of macros, appended to modules (ooo:module in a flat file,
+// whose libraries are written there, and a library linked from another
+// file), and the number of event handlers (script:event-listener,
+// presentation:event-listener).
+func ReadActive(s *xmlscan.Scanner, modules []Module) ([]Module, int) {
+	events := 0
+	library, language := "", ""
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -553,10 +582,42 @@ func CountActive(s *xmlscan.Scanner) (modules, events int) {
 		switch string(s.Local()) {
 		case "event-listener":
 			events++
-		case "module", "library-linked":
-			modules++
+		case "script":
+			language = anyAttr(s, "language")
+		case "library-embedded":
+			library = anyAttr(s, "name")
+		case "library-linked":
+			if len(modules) < maxModules {
+				modules = append(modules, Module{Name: anyAttr(s, "name"), Language: language, Linked: true})
+			}
+		case "module":
+			m := Module{Library: library, Name: anyAttr(s, "name"), Language: language}
+			mdepth := s.Depth()
+			for {
+				k := s.Next()
+				if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < mdepth {
+					break
+				}
+				if k == xmlscan.Start && string(s.Local()) == "source-code" {
+					code := s.AppendText(nil)
+					if len(code) > MaxCode {
+						code, m.Cut = code[:MaxCode], true
+					}
+					m.Code = string(code)
+				}
+			}
+			if len(modules) < maxModules {
+				modules = append(modules, m)
+			}
 		}
 	}
+}
+
+// anyAttr is the value of the attribute of the local name in any
+// namespace.
+func anyAttr(s *xmlscan.Scanner, local string) string {
+	v, _ := s.AttrAny(local)
+	return string(v)
 }
 
 func attr(s *xmlscan.Scanner, space xmlscan.Space, local string) []byte {

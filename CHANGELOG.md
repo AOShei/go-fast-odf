@@ -5,6 +5,18 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Macros are read into the stored part**, as go-fast-ooxml reads a VBA
+  project's: the code of each module of a Basic library
+  (`Basic/<library>/<module>.xml`, and a flat file's `ooo:module`), a
+  `code` block, `stored=macro`, with its `name`, `language` and
+  `Attrs["library"]`; `input.active_content` says the macro modules were
+  read as text into the stored part. Files under `Scripts/` (other
+  languages) count as script files and a linked library as a linked
+  macro library, neither read. The macros were counted only, so the
+  warning, at info, spoke of content left out (core: never info). A flat
+  file's `office:scripts`, read twice (for the styles and the content),
+  is counted once. Dev: 5 modules in 5 files; held-out: 4 in 3; bench: 4
+  in 2.
 - **Slides and drawing pages read as go-fast-ooxml reads .pptx slides**
   (O3, O7, O8, O9; one change, the four share the reading of a page):
   - **Size and boxes** (O7): a slide or page has `Width` and `Height` in
