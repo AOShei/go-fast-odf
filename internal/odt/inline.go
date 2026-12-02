@@ -349,9 +349,7 @@ func (r *reader) script() {
 	case strings.TrimSpace(code) != "":
 		r.act(ActScript)
 		b := gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro}}
-		if lang = r.label(lang); lang != "" {
-			b.Attrs[gofastcore.AttrLanguage] = lang
-		}
+		b.Language = r.label(lang)
 		r.emit(&r.userVars, b)
 	case href != "":
 		r.act(ActLinkedScript)
