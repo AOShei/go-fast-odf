@@ -18,7 +18,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -204,6 +203,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	render := &gofastcore.RenderOptions{}
 	renderFlags.Apply(render)
 
+	// JSON: indented for one input, one line per document for several.
+	var jsonOpts *gofastcore.JSONOptions
+	if len(inputs) == 1 {
+		jsonOpts = &gofastcore.JSONOptions{Indent: "  "}
+	}
+	var buf []byte // see jsonBufferLimit
+
 	written := 0
 	for _, path := range inputs {
 		if ctx.Err() != nil {
@@ -225,12 +231,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		switch *format {
 		case "json":
-			enc := json.NewEncoder(w)
-			enc.SetEscapeHTML(false)
-			if len(inputs) == 1 {
-				enc.SetIndent("", "  ")
+			buf, err = doc.AppendJSON(buf[:0], jsonOpts)
+			if err == nil {
+				buf = append(buf, '\n')
+				_, err = w.Write(buf)
 			}
-			err = enc.Encode(doc)
+			if cap(buf) > jsonBufferLimit {
+				buf = nil
+			}
 		case "markdown":
 			if len(inputs) > 1 {
 				if written > 0 {
@@ -263,6 +271,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	return status
 }
+
+// jsonBufferLimit is the largest JSON buffer kept from one document to
+// the next. Each goroutine that writes JSON appends a document's JSON to a
+// buffer of its own, reused for every document it writes; a buffer larger
+// than this after a document is dropped, so that one huge document does
+// not hold its memory for the rest of the run.
+const jsonBufferLimit = 64 << 20 // 64 MiB
 
 // moduleVersion is the version this command was built from.
 func moduleVersion() string {

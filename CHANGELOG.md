@@ -82,6 +82,28 @@ All notable changes to go-fast-odf are recorded here, in the style of
   with files of other formats in them. Library commands hand embedded
   files only to the extractors they already import, one way
   (go-fast-core's README, Dependencies). Documentation only.
+- **Pins go-fast-core v0.2.4; the command writes JSON with
+  `Document.AppendJSON`** (core's README, JSON) in place of a
+  `json.Encoder`, with the same options (no HTML escaping; indented by
+  two spaces for one input, one line per document for several) and the
+  same newline after each document. The JSON is appended to one buffer,
+  reused from one document to the next and let go after a document that
+  leaves it larger than 64 MiB: between documents the command keeps at
+  most that much, as much as the largest JSON written so far (39 MiB,
+  indented, for the largest of the files below). The output is the same
+  byte for byte: over the shared corpus's OpenDocument files, the bench
+  sets' ODT, ODS and ODP files and the fixtures (4,049 files, held-out
+  files run and counted only), as JSON with one input and with several,
+  each with spans and without, and as Markdown with one input and with
+  several, standard output, standard error and the exit status are
+  those of the command before. Measured with the processor's
+  instruction counter over the whole process (every thread), the command
+  over the 4,049 files as JSON with `GOMAXPROCS=1`, the code before, the
+  code before with only core v0.2.4, and this change in turns, best of
+  5: 158.80 to 134.43 billion instructions (-15.3%): core v0.2.4 alone
+  (its inflate and xmlscan) -3.3%, and `AppendJSON` a further -12.5%.
+  Peak resident memory, least of 5 runs: 178.8 to 215.4 MiB (227.0 with
+  core v0.2.4 alone), where the runs of one build differ by up to 59 MiB.
 
 ## v0.5.0
 
