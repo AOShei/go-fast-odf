@@ -5,6 +5,10 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **The command's message for an embedded file it does not read names
+  `gofast`**: such a file is listed with `child.unsupported`, and the
+  message now ends "the command gofast of github.com/AOShei/go-fast reads
+  embedded files of every go-fast format", as in every go-fast command.
 - **The command says where embedded files of other formats are read.**
   They are still listed only; the command's documentation and the README
   now name the umbrella command `gofast` of go-fast, which reads documents
