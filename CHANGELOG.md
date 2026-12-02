@@ -5,6 +5,11 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.3.** The command uses core's
+  `Document.Remarks` (the line on standard error naming a document's
+  warnings of severity error) and `PointToGofast` (the message of an
+  embedded file it does not read names `gofast`) in place of its own
+  copies; what it writes is the same.
 - **The command's message for an embedded file it does not read names
   `gofast`**: such a file is listed with `child.unsupported`, and the
   message now ends "the command gofast of github.com/AOShei/go-fast reads
