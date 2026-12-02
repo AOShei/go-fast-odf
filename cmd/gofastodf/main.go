@@ -51,7 +51,8 @@ var extensions = map[string]bool{
 // childTypes are the media types of the embedded documents this command
 // hands to this library: the OpenDocument formats it reads. Anything else
 // (an OLE object, a drawing, a chart or formula held alone) is listed and
-// not read.
+// not read: the command gofast of github.com/AOShei/go-fast reads
+// documents with files of other formats in them.
 var childTypes = map[string]bool{
 	"application/vnd.oasis.opendocument.text":                  true,
 	"application/vnd.oasis.opendocument.text-template":         true,
