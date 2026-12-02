@@ -3,7 +3,7 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## v0.5.0
 
 - **Performance: fewer allocations on slides and in paragraphs** (F6,
   from the second benchmark): putting a page's shapes in order reuses
