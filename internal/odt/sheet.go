@@ -852,24 +852,66 @@ func askedBytes(b []byte) int64 {
 }
 
 // cellStyle returns the resolved style of a cell, by its name as the
-// cell gives it (b) or as its row or column does (name). The last one
-// resolved is kept: a sheet's cells mostly share their neighbours' style.
+// cell gives it (b) or as its row or column does (name). The styles
+// resolved last are kept (cellStyles): a sheet's cells mostly share their
+// neighbours' style, or that of a cell a few columns back.
 func (r *reader) cellStyle(b []byte, name string) style.Resolved {
-	hit := r.lastCell.ok && r.lastCell.sc == r.sc
+	c := &r.cellStyles
+	if c.sc != r.sc {
+		*c = cellStyles{sc: r.sc}
+	}
 	if b != nil {
-		if hit && string(b) == r.lastCell.name {
-			return r.lastCell.box
+		if i, ok := c.find(string(b)); ok {
+			return c.box[i]
 		}
 		name = string(b)
-	} else if hit && name == r.lastCell.name {
-		return r.lastCell.box
+	} else if i, ok := c.find(name); ok {
+		return c.box[i]
 	}
 	box := r.set.Box(r.sc, "table-cell", name)
-	r.lastCell = lastStyle{name: name, sc: r.sc, box: box, ok: true}
+	c.add(name, box)
 	return box
 }
 
-// lastStyle is a cell style's name and its resolution.
+// cellStyleSlots is how many cell styles cellStyles keeps.
+const cellStyleSlots = 8
+
+// cellStyles is the cell styles resolved last, of one scope: the slot
+// found last is tried first, and a new one takes the slot after the one
+// added last, round.
+type cellStyles struct {
+	name [cellStyleSlots]string
+	box  [cellStyleSlots]style.Resolved
+	n    int         // slots in use
+	last int         // the slot found or added last
+	next int         // the slot the next one added takes
+	sc   style.Scope // the scope of the styles kept
+}
+
+func (c *cellStyles) find(name string) (int, bool) {
+	if c.n == 0 {
+		return 0, false
+	}
+	if c.name[c.last] == name {
+		return c.last, true
+	}
+	for i := range c.n {
+		if c.name[i] == name {
+			c.last = i
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func (c *cellStyles) add(name string, box style.Resolved) {
+	i := c.next
+	c.name[i], c.box[i], c.last = name, box, i
+	c.next = (i + 1) % cellStyleSlots
+	c.n = max(c.n, i+1)
+}
+
+// lastStyle is a style's name and its resolution.
 type lastStyle struct {
 	name string
 	sc   style.Scope

@@ -423,6 +423,11 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 
 // Read reads the style elements a stream holds, until the stream ends or,
 // in content.xml, the body begins. Automatic styles go to the given scope.
+//
+// What it does not use (the fonts, the data styles, what properties
+// elements hold beyond their attributes) is passed over with the
+// scanner's Skip, which checks the structure of what it passes over but
+// not its text and attribute values.
 func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 	var cur *Style
 	var list *ListStyle
@@ -472,7 +477,15 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				where = &set.auto[sc]
 			case "styles":
 				where = &set.common
+			case "font-face-decls":
+				// The fonts: nothing in them is read.
+				s.Skip()
 			}
+		case ns.Number:
+			// A data style (number:number-style, number:date-style and
+			// the others), which says how a cell's value is shown: what
+			// it holds (its parts, a text style, conditions) is not read.
+			s.Skip()
 		case ns.Style:
 			switch local {
 			case "style", "default-style":
@@ -506,6 +519,16 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				if cur != nil {
 					readText(s, &cur.text)
 				}
+				// Only the attributes are read: what it holds (the
+				// complex colours LibreOffice writes) is not.
+				s.Skip()
+			case "table-cell-properties", "table-row-properties", "table-column-properties", "section-properties",
+				"list-level-properties", "presentation-page-layout", "header-style", "footer-style":
+				// Nothing of them is read, nor of what they hold (a
+				// background image, columns, the label alignment of a
+				// list level, a layout's placeholders, a header's
+				// properties).
+				s.Skip()
 			case "paragraph-properties", "table-properties", "drawing-page-properties":
 				if cur != nil {
 					// A hidden sheet, a hidden slide.
@@ -538,6 +561,9 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 						}
 					}
 				}
+				// Only the attributes are read: what they hold (tab
+				// stops, a drop cap, a background image, a sound) is not.
+				s.Skip()
 			case "page-layout":
 				layout = string(attr(s, ns.Style, "name"))
 			case "page-layout-properties":
@@ -546,6 +572,9 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				if layout != "" && okw && okh && w > 0 && h > 0 && len(set.layouts) < MaxStyles {
 					set.layouts[layout] = [2]float64{w, h}
 				}
+				// Its columns, footnote separator and background image
+				// are not read.
+				s.Skip()
 			case "master-page":
 				// The content of a master page is read by the body reader;
 				// here only the page layouts of the master and of its notes
@@ -602,6 +631,13 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				l.DisplayLevels = 1
 				if n, err := num.Atoi(strings.TrimSpace(string(attr(s, ns.Text, "display-levels")))); err == nil && n > 1 {
 					l.DisplayLevels = min(n, 10)
+				}
+				if cur == nil {
+					// What the level holds (its properties, the text
+					// properties of its label, an image) is read only
+					// for a list style within a style, whose label's
+					// text properties are taken as the style's.
+					s.Skip()
 				}
 			}
 		}

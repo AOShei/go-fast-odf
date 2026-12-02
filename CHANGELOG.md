@@ -5,6 +5,39 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Performance: style elements the library does not use are skipped**
+  (from the second benchmark). Reading styles.xml and the automatic
+  styles, the fonts (office:font-face-decls), the data styles (number:*),
+  what properties elements hold beyond their attributes (tab stops, the
+  complex colours LibreOffice writes, background images), the label
+  alignment of list levels, the placeholders of presentation page layouts
+  and the header and footer styles of page layouts are passed over with
+  the scanner's `Skip`, which does not read their attributes or decode
+  their text. A list level's label text properties are still read where
+  the list style sits within a style (as Impress writes them).
+- **Performance: a sheet's cells keep the last eight cell styles resolved**,
+  not only the last one: cells that alternate between a few styles (a
+  column's default, a cell's own) no longer look each one up again.
+- Measured with the processor's instruction counter in process, one
+  worker, best of five rounds with base and head in turns, over the bench
+  sets (2,457 ODT, 1,265 ODS, 61 ODP), library only:
+
+  | Set | Skipping alone | Eight styles alone | Both |
+  |---|---|---|---|
+  | ODT | -1.57% | -0.14% | -1.42% |
+  | ODS | -0.08% | -0.48% | -0.74% |
+  | ODP | -0.71% | +0.04% | -0.75% |
+
+  The rounds of one tree differ by up to 0.4% (1.0% once), so changes
+  that small are noise. ODS allocations -10.1% (16.01 to 14.40 million);
+  the others' allocations unchanged. Output (JSON with spans, Markdown,
+  JSON with cells) identical over every ODF file of the shared corpus
+  (dev and held-out), the bench sets and the inputs the tests and fuzz
+  seeds build, except two fuzz-mutated inputs whose content.xml already
+  could not be read to its end: the warning gives the same byte but now
+  names the mismatched end tag, where before it named an undeclared
+  prefix inside a skipped element.
+
 - **Pins go-fast-core v0.2.3.** The command uses core's
   `Document.Remarks` (the line on standard error naming a document's
   warnings of severity error) and `PointToGofast` (the message of an
