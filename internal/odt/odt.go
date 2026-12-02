@@ -156,7 +156,7 @@ type reader struct {
 	freeParas []*para
 
 	rowCells   []sheetCell        // sheetRow's buffer of a row's cells
-	lastCell   lastStyle          // the last cell style resolved (cellStyle)
+	cellStyles cellStyles         // the cell styles resolved last (cellStyle)
 	lastPara   lastStyle          // the last paragraph style resolved (paraStyle)
 	cellBlocks []gofastcore.Block // sheetRow's buffer of a cell's blocks
 
