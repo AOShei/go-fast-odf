@@ -5,6 +5,7 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
 - **Performance: style elements the library does not use are skipped**
   (from the second benchmark). Reading styles.xml and the automatic
   styles, the fonts (office:font-face-decls), the data styles (number:*),
