@@ -192,25 +192,30 @@ type item struct {
 // from the left among shapes that start beside each other; what lies
 // outside the page after what is on it; what has no place last), on a
 // page of the given size.
-func arrange(items []item, w, h float64) []gofastcore.Block {
-	var titles []gofastcore.Block
-	var rest []order.Item
+//
+// The blocks are appended to dst, made room for once; the items to sort
+// are kept in a buffer of the reader's, reused from page to page.
+func (r *reader) arrange(dst []gofastcore.Block, items []item, w, h float64) []gofastcore.Block {
 	n := 0
 	for i := range items {
 		n += len(items[i].blocks)
+	}
+	dst = slices.Grow(dst, n)
+	rest := r.orderBuf[:0]
+	for i := range items {
 		if items[i].title {
-			titles = append(titles, items[i].blocks...)
+			// The titles, in the order stored, before the rest.
+			dst = append(dst, items[i].blocks...)
 			continue
 		}
 		rest = append(rest, orderItem(items[i].blocks, i, w, h))
 	}
 	order.Sort(rest)
-	out := make([]gofastcore.Block, 0, n)
-	out = append(out, titles...)
 	for _, it := range rest {
-		out = append(out, items[it.First].blocks...)
+		dst = append(dst, items[it.First].blocks...)
 	}
-	return out
+	r.orderBuf = rest[:0]
+	return dst
 }
 
 // slideUse is what the master pages need to know of a slide read.
@@ -326,7 +331,7 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 			}
 		}
 	}
-	part.Blocks = arrange(items, use.w, use.h)
+	part.Blocks = r.arrange(nil, items, use.w, use.h)
 	use.ownEnd = len(part.Blocks)
 	part.Blocks = append(part.Blocks, notes...)
 	use.notesEnd = len(part.Blocks)
@@ -409,7 +414,7 @@ func (r *reader) notesPage(n int, use *slideUse) []gofastcore.Block {
 		}
 	}
 	r.page = outer
-	out := arrange(items, w, h)
+	out := r.arrange(nil, items, w, h)
 	kept := out[:0]
 	for _, b := range out {
 		switch {
@@ -557,18 +562,21 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 		// The placeholders, filled as the slide says.
 		vals := u.fields
 		vals[fieldNumber], vals[fieldCount] = number, count
-		var shown []item
+		// What the slide is given is gathered in buffers of the reader's,
+		// reused from slide to slide: it is copied into the slide's
+		// blocks.
+		shown := r.shownBuf[:0]
 		need := 0
 		for _, ph := range m.placeholders {
 			if b, ok := fill(ph.block, vals); ok {
 				if u.off[ph.field] {
 					whole(&b, gofastcore.DisplayHidden)
 				}
-				shown = append(shown, item{blocks: []gofastcore.Block{b}})
+				shown = append(shown, b)
 				need += int(cost(&b))
 			}
 		}
-		var own []gofastcore.Block
+		own := r.ownBuf[:0]
 		if u.objects {
 			// A page-number field in the master's own text shows the
 			// slide's number.
@@ -582,7 +590,7 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 		// has the notes master's header, footer and own text after its
 		// notes, as go-fast-ooxml gives them for a slide with a notes
 		// slide; one with none has no notes page.
-		var notes []gofastcore.Block
+		notes := r.notesBuf[:0]
 		if u.notes {
 			nvals := u.notesFields
 			nvals[fieldNumber], nvals[fieldCount] = number, count
@@ -623,17 +631,37 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 			left -= n
 		}
 		blocks := p.Blocks
-		slideOwn := blocks[:u.ownEnd]
-		if len(shown) > 0 {
-			// The placeholders are read with the slide's own shapes.
-			slideOwn = arrange(append(slices.Clip(u.items), shown...), u.w, u.h)
-		}
 		out := make([]gofastcore.Block, 0, len(blocks)+len(shown)+len(own)+len(notes))
-		out = append(out, slideOwn...)
-		out = append(out, repeated(own)...) // filled copies: their Images are the master's
+		if len(shown) > 0 {
+			// The placeholders are read with the slide's own shapes,
+			// each an item of one block.
+			all := append(r.itemBuf[:0], u.items...)
+			for k := range shown {
+				all = append(all, item{blocks: shown[k : k+1 : k+1]})
+			}
+			out = r.arrange(out, all, u.w, u.h)
+			clear(all)
+			r.itemBuf = all[:0]
+		} else {
+			out = append(out, blocks[:u.ownEnd]...)
+		}
+		for _, b := range own {
+			// A picture gets an Image of its own on each slide, so that
+			// its bytes can be left with the first block that shows it
+			// and taken from the others.
+			if b.Image != nil {
+				img := *b.Image
+				b.Image = &img
+			}
+			out = append(out, b)
+		}
 		out = append(out, blocks[u.ownEnd:u.notesEnd]...)
 		out = append(out, notes...)
 		out = append(out, blocks[u.notesEnd:]...)
+		clear(shown)
+		clear(own)
+		clear(notes)
+		r.shownBuf, r.ownBuf, r.notesBuf = shown[:0], own[:0], notes[:0]
 		p.Blocks = out
 		p.Warnings = slices.DeleteFunc(p.Warnings, func(w gofastcore.Warning) bool { return w.Code == gofastcore.WarnPartNoText })
 		// What bounds left out of the master is left out of every slide
@@ -727,21 +755,6 @@ func moved(n, at, end, grow int) int {
 		return at
 	}
 	return n
-}
-
-// repeated copies blocks a master puts on a slide. A picture gets an
-// Image of its own on each slide, so that its bytes can be left with the
-// first block that shows it and taken from the others.
-func repeated(from []gofastcore.Block) []gofastcore.Block {
-	out := make([]gofastcore.Block, len(from))
-	for i, b := range from {
-		if b.Image != nil {
-			img := *b.Image
-			b.Image = &img
-		}
-		out[i] = b
-	}
-	return out
 }
 
 // slideMasters reads the master pages named in want from styles.xml.
@@ -857,7 +870,7 @@ func (r *reader) masterItems(name string) *masterPage {
 		}
 	}
 	r.page = outer
-	m.own = arrange(items, w, h)
+	m.own = r.arrange(nil, items, w, h)
 	return m
 }
 

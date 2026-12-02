@@ -153,7 +153,10 @@ func (r *reader) inline(p *para, ru run, depth int) {
 		if !r.alive() {
 			continue
 		}
-		space, local := s.Space(), string(s.Local())
+		// The name as the scanner holds it, until its next token: a
+		// paragraph's elements are many, and a string of each was an
+		// allocation.
+		space, local := s.Space(), s.Local()
 		switch space {
 		case ns.Text:
 			r.inlineText(p, ru, local)
@@ -166,7 +169,7 @@ func (r *reader) inline(p *para, ru run, depth int) {
 			r.drawing(ctxt{hidden: reasons(&ru) & gofastcore.DisplayHidden, link: link}, &p.after)
 			p.drawn = append(p.drawn, [2]int{at, len(p.after)})
 		case ns.Office:
-			switch local {
+			switch string(local) {
 			case "annotation":
 				r.annotation(ctxt{}, &p.after)
 			case "annotation-end":
@@ -195,10 +198,12 @@ func (r *reader) inline(p *para, ru run, depth int) {
 	}
 }
 
-// inlineText handles an element of the text namespace inside a paragraph.
-func (r *reader) inlineText(p *para, ru run, local string) {
+// inlineText handles an element of the text namespace inside a paragraph,
+// its local name as the scanner holds it (good until the scanner reads
+// on).
+func (r *reader) inlineText(p *para, ru run, local []byte) {
 	s := &r.s
-	switch local {
+	switch string(local) {
 	case "span":
 		eff, own := r.set.Text(r.sc, r.attr(ns.Text, "style-name"), ru.eff)
 		inner := ru
@@ -283,7 +288,7 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		// On a drawn page, its number and the number of pages, as the
 		// page shows them; in a text, what the file saved.
 		f := fieldNumber
-		if local == "page-count" {
+		if string(local) == "page-count" {
 			f = fieldCount
 		}
 		if r.page != nil && (f == fieldNumber || r.page.template) {
@@ -301,7 +306,7 @@ func (r *reader) inlineText(p *para, ru run, local string) {
 		}
 		s.Skip()
 	case "alphabetical-index-mark", "toc-mark", "user-index-mark":
-		r.indexMark(p, local)
+		r.indexMark(p, string(local))
 		s.Skip()
 	case "soft-page-break", "bookmark-end", "reference-mark",
 		"reference-mark-start", "reference-mark-end", "change-start", "change-end",
@@ -355,8 +360,8 @@ func (r *reader) script() {
 
 // presentationField is the field of presentation:header, footer or
 // date-time, or -1.
-func presentationField(local string) int {
-	switch local {
+func presentationField(local []byte) int {
+	switch string(local) {
 	case "header":
 		return fieldHeader
 	case "footer":

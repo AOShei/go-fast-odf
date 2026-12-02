@@ -5,6 +5,19 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- **Performance: fewer allocations on slides and in paragraphs** (F6,
+  from the second benchmark): putting a page's shapes in order reuses
+  its buffers and writes the blocks straight into the slide's (it made
+  `titles`, `rest` and `out` afresh for each page, and `addMasters` a
+  sorted copy, a slice for each placeholder and copies of the master's
+  blocks for each slide); a paragraph's style name is made a string once,
+  not twice, when it is looked up; and the elements of a paragraph are
+  switched on by the scanner's bytes of their names, not a string made
+  of each. Over the bench sets, best of three rounds against main:
+  ODP allocations -12.2% (429,791 to 377,466), bytes -10.4% (86.7 to
+  77.7 MB), instructions -0.5%; ODT allocations -11.5% (7.39 to 6.54
+  million), bytes -1.1%, instructions -0.5%; ODS allocations -1.0%.
+  Output identical over the corpus and the bench sets.
 - **Pins go-fast-core v0.2.2** (was v0.2.1), whose `oleobject.Inspect`
   gives a storage whose only stream that could hold the file is empty
   (a CorelDRAW or WordPerfect object with an empty `contents` beside its

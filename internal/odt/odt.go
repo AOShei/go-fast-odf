@@ -25,6 +25,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/order"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-odf/internal/meta"
 	"github.com/AOShei/go-fast-odf/internal/ns"
@@ -117,6 +118,11 @@ type reader struct {
 	// page, while a slide, a drawing's page, a master page or a notes
 	// page is read, is that page: its size, and the values of its fields.
 	page *pageInfo
+	// Buffers reused from page to page while slides are read (arrange,
+	// addMasters).
+	orderBuf                   []order.Item
+	itemBuf                    []item
+	shownBuf, ownBuf, notesBuf []gofastcore.Block
 	// inNotes: a notes page or a notes master is being read, whose
 	// pictures and objects are counted, not given (notesFrame).
 	inNotes bool
@@ -806,12 +812,13 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 // (text:style-name). The last one resolved is kept: paragraphs one after
 // another, and the cells of a sheet, mostly share one.
 func (r *reader) paraStyle() style.Resolved {
-	name, _ := r.s.Attr(ns.Text, "style-name")
-	if l := &r.lastPara; l.ok && l.sc == r.sc && string(name) == l.name {
+	raw, _ := r.s.Attr(ns.Text, "style-name")
+	if l := &r.lastPara; l.ok && l.sc == r.sc && string(raw) == l.name {
 		return l.box
 	}
-	box := r.set.Para(r.sc, string(name))
-	r.lastPara = lastStyle{name: string(name), sc: r.sc, box: box, ok: true}
+	name := string(raw) // one string, for the lookup and the cache
+	box := r.set.Para(r.sc, name)
+	r.lastPara = lastStyle{name: name, sc: r.sc, box: box, ok: true}
 	return box
 }
 
