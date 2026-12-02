@@ -94,11 +94,12 @@ func (r *reader) storeModule(m style.Module) {
 		return
 	}
 	b := gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro}}
-	for k, v := range map[string]string{gofastcore.AttrName: m.Name, gofastcore.AttrLanguage: m.Language, "library": m.Library} {
+	for k, v := range map[string]string{gofastcore.AttrName: m.Name, "library": m.Library} {
 		if v = r.label(v); v != "" {
 			b.Attrs[k] = v
 		}
 	}
+	b.Language = r.label(m.Language)
 	r.emit(&r.userVars, b)
 }
 

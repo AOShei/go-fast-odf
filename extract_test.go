@@ -138,7 +138,7 @@ End Sub
 	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 1 || stored.Blocks[0].Kind != gofastcore.KindCode ||
 		stored.Blocks[0].Text != "Sub Main\n  MsgBox \"hi\"\nEnd Sub" || stored.Blocks[0].Attrs[gofastcore.AttrStored] != gofastcore.StoredMacro ||
 		stored.Blocks[0].Attrs[gofastcore.AttrName] != "Module1" || stored.Blocks[0].Attrs["library"] != "Standard" ||
-		stored.Blocks[0].Attrs[gofastcore.AttrLanguage] != "StarBasic" {
+		stored.Blocks[0].Language != "StarBasic" {
 		t.Errorf("stored %+v", stored.Blocks)
 	}
 	empty := extract(t, textDoc(t, "", ""), nil)
