@@ -6,6 +6,34 @@ All notable changes to go-fast-odf are recorded here, in the style of
 ## Unreleased
 
 - **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
+- **Performance: the attributes of a style element are found in one
+  pass.** Reading a style, its text properties, its paragraph, table and
+  drawing-page properties and a list level, the reader looked up each
+  attribute it takes with its own pass over the element's attributes
+  (about ten for text properties). It now notes in one pass which of the
+  names it takes the element has, and looks up only those; an attribute
+  whose prefix is the element's, or one already resolved on it, is read
+  at its place. The answer is the same in every case: the first
+  attribute in the namespace wins, an undeclared prefix ends the scan
+  where it did, and a value is decoded only where it was. A style's name
+  is turned into a string once, not twice, and its family, when one ODF
+  defines, not at all. Measured with the processor's instruction counter
+  in process, one worker, best of five rounds with base and head in
+  turns, over the bench sets, library only:
+
+  | Set | Instructions | Allocations |
+  |---|---|---|
+  | ODT (2,457) | -2.23% (27.73 to 27.11 billion) | -28.7% (6.46 to 4.60 million) |
+  | ODS (1,265) | -0.19% (87.21 to 87.05 billion) | -4.3% (14.39 to 13.77 million) |
+  | ODP (61) | -0.68% (3.298 to 3.275 billion) | -20.7% (372,640 to 295,490) |
+
+  The rounds of one tree differ by up to 0.44% (ODS), so the ODS change
+  is noise. Bytes allocated -2.5% (ODT), -0.3% (ODS), -1.0% (ODP).
+  Output (JSON with spans, Markdown, JSON with cells) identical over
+  every ODF file of the shared corpus (dev and held-out), the bench sets,
+  the fixtures and the inputs the tests and fuzz seeds pass to `Extract`
+  (8,555 files).
+
 - **Performance: style elements the library does not use are skipped**
   (from the second benchmark). Reading styles.xml and the automatic
   styles, the fonts (office:font-face-decls), the data styles (number:*),

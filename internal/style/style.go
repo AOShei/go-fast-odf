@@ -430,6 +430,7 @@ func (set *Set) ReadStyles(pkg *odpkg.Package) error {
 // not its text and attribute values.
 func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 	var cur *Style
+	var a attrs
 	var list *ListStyle
 	var layout string // the style:page-layout being read
 	where := &set.common
@@ -489,18 +490,19 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 		case ns.Style:
 			switch local {
 			case "style", "default-style":
-				family := string(attr(s, ns.Style, "family"))
+				a.find(s)
+				family := familyName(a.value(s, aFamily, ns.Style))
 				st := set.styles.new()
-				*st = Style{family: family, outline: -1, name: string(attr(s, ns.Style, "name"))}
-				st.parent = string(attr(s, ns.Style, "parent-style-name"))
-				st.master = string(attr(s, ns.Style, "master-page-name"))
-				if v, ok := s.Attr(ns.Style, "default-outline-level"); ok {
+				*st = Style{family: family, outline: -1, name: string(a.value(s, aName, ns.Style))}
+				st.parent = string(a.value(s, aParent, ns.Style))
+				st.master = string(a.value(s, aMaster, ns.Style))
+				if v, ok := a.get(s, aOutline, ns.Style); ok {
 					st.outline = 0
 					if n, err := num.Atoi(strings.TrimSpace(string(v))); err == nil && n > 0 {
 						st.outline = min(n, 10)
 					}
 				}
-				if v, ok := s.Attr(ns.Style, "list-style-name"); ok {
+				if v, ok := a.get(s, aListStyle, ns.Style); ok {
 					st.listStyle, st.hasList = string(v), true
 				}
 				if set.count >= MaxStyles {
@@ -512,12 +514,13 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				if local == "default-style" {
 					set.defaults[family] = st
 				} else {
-					where.styles[key{family, string(attr(s, ns.Style, "name"))}] = st
+					// The name read above: Attr would return the same.
+					where.styles[key{family, st.name}] = st
 				}
 				cur = st
 			case "text-properties":
 				if cur != nil {
-					readText(s, &cur.text)
+					readText(s, &a, &cur.text)
 				}
 				// Only the attributes are read: what it holds (the
 				// complex colours LibreOffice writes) is not.
@@ -531,28 +534,29 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				s.Skip()
 			case "paragraph-properties", "table-properties", "drawing-page-properties":
 				if cur != nil {
+					a.find(s)
 					// A hidden sheet, a hidden slide.
-					if v, ok := s.Attr(ns.Table, "display"); ok && local == "table-properties" {
+					if v, ok := a.get(s, aDisplay, ns.Table); ok && local == "table-properties" {
 						cur.boxHidden = Off
 						if string(v) == "false" {
 							cur.boxHidden = On
 						}
 					}
-					if v, ok := s.Attr(ns.Presentation, "background-objects-visible"); ok && local == "drawing-page-properties" {
+					if v, ok := a.get(s, aBgObjects, ns.Presentation); ok && local == "drawing-page-properties" {
 						cur.noBgObj = Off
 						if string(v) == "false" {
 							cur.noBgObj = On
 						}
 					}
-					if v, ok := s.Attr(ns.Presentation, "visibility"); ok && local == "drawing-page-properties" {
+					if v, ok := a.get(s, aVisibility, ns.Presentation); ok && local == "drawing-page-properties" {
 						cur.boxHidden = Off
 						if string(v) == "hidden" {
 							cur.boxHidden = On
 						}
 					}
 					if local == "drawing-page-properties" {
-						for i, a := range hfAttrs {
-							if v, ok := s.Attr(ns.Presentation, a); ok {
+						for i := range hfAttrs {
+							if v, ok := a.get(s, aHeader+i, ns.Presentation); ok {
 								cur.hf[i] = On
 								if string(v) == "false" {
 									cur.hf[i] = Off
@@ -606,7 +610,8 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				if list == nil {
 					continue
 				}
-				lvl, _ := num.Atoi(strings.TrimSpace(string(attr(s, ns.Text, "level"))))
+				a.find(s)
+				lvl, _ := num.Atoi(strings.TrimSpace(string(a.value(s, aLevel, ns.Text))))
 				if lvl < 1 || lvl > 10 {
 					continue
 				}
@@ -614,22 +619,22 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				switch local {
 				case "list-level-style-bullet":
 					l.Kind = 'b'
-					l.Bullet = string(attr(s, ns.Text, "bullet-char"))
+					l.Bullet = string(a.value(s, aBullet, ns.Text))
 				case "list-level-style-image":
 					l.Kind = 'i'
 				default:
 					l.Kind = 'n'
 				}
-				l.Format = string(attr(s, ns.Style, "num-format"))
-				l.Prefix = string(attr(s, ns.Style, "num-prefix"))
-				l.Suffix = string(attr(s, ns.Style, "num-suffix"))
-				l.LetterSync = string(attr(s, ns.Style, "num-letter-sync")) == "true"
+				l.Format = string(a.value(s, aFormat, ns.Style))
+				l.Prefix = string(a.value(s, aPrefix, ns.Style))
+				l.Suffix = string(a.value(s, aSuffix, ns.Style))
+				l.LetterSync = string(a.value(s, aSync, ns.Style)) == "true"
 				l.Start = 1
-				if n, err := num.Atoi(strings.TrimSpace(string(attr(s, ns.Text, "start-value")))); err == nil && n >= 0 {
+				if n, err := num.Atoi(strings.TrimSpace(string(a.value(s, aStart, ns.Text)))); err == nil && n >= 0 {
 					l.Start = n
 				}
 				l.DisplayLevels = 1
-				if n, err := num.Atoi(strings.TrimSpace(string(attr(s, ns.Text, "display-levels")))); err == nil && n > 1 {
+				if n, err := num.Atoi(strings.TrimSpace(string(a.value(s, aDisplayLevels, ns.Text)))); err == nil && n > 1 {
 					l.DisplayLevels = min(n, 10)
 				}
 				if cur == nil {
@@ -725,8 +730,272 @@ func attr(s *xmlscan.Scanner, space xmlscan.Space, local string) []byte {
 	return v
 }
 
-func readText(s *xmlscan.Scanner, t *textProps) {
-	if v, ok := s.Attr(ns.Text, "display"); ok {
+// The attributes of the style elements read (a style, its text
+// properties, its paragraph, table and drawing-page properties, a list
+// level), by local name: what attrs finds.
+const (
+	aDisplay = iota // text:display, table:display
+	aColor
+	aWindowColor
+	aOpacity
+	aWeight
+	aSlant
+	aUnderline
+	aStrike
+	aPosition
+	aFamily
+	aName
+	aParent
+	aMaster
+	aOutline
+	aListStyle
+	aBgObjects
+	aVisibility
+	aHeader // presentation:display-header and the three after it, in hfAttrs' order
+	aFooter
+	aDateTime
+	aPageNumber
+	aLevel
+	aBullet
+	aFormat
+	aPrefix
+	aSuffix
+	aSync
+	aStart
+	aDisplayLevels
+	numAttrs
+)
+
+// attrLocal is the local name of each.
+var attrLocal = [numAttrs]string{
+	"display", "color", "use-window-font-color", "opacity", "font-weight", "font-style",
+	"text-underline-style", "text-line-through-style", "text-position",
+	"family", "name", "parent-style-name", "master-page-name", "default-outline-level", "list-style-name",
+	"background-objects-visible", "visibility",
+	"display-header", "display-footer", "display-date-time", "display-page-number",
+	"level", "bullet-char", "num-format", "num-prefix", "num-suffix", "num-letter-sync", "start-value", "display-levels",
+}
+
+// attrs holds where the attributes of the current start tag are, found
+// in one pass (find), so that an attribute the tag does not have costs no
+// pass of the scanner's Attr over them all.
+type attrs struct {
+	// at is, for each local name (attrLocal), 0 if no attribute has it,
+	// i+1 if the i-th alone has it, manyAttrs if more than one has (or
+	// i+1 does not fit).
+	at [numAttrs]uint8
+	// The prefixes whose namespace is known for the tag (an ASCII prefix
+	// is resolved as written): the tag's own, once looked at (elemRead),
+	// and those of attributes Attr found.
+	known    [4]knownPrefix
+	nKnown   int
+	elemRead bool
+}
+
+type knownPrefix struct {
+	prefix []byte
+	space  xmlscan.Space
+}
+
+const manyAttrs = 255
+
+// find records the attributes of the current start tag by local name.
+// It reads their names only: an attribute's prefix is resolved when it
+// is asked for (get), as Attr resolves it, so that an undeclared prefix
+// ends the scan only where Attr would.
+func (a *attrs) find(s *xmlscan.Scanner) {
+	a.at, a.nKnown, a.elemRead = [numAttrs]uint8{}, 0, false
+	for i := range s.NumAttr() {
+		name := s.AttrNameAt(i)
+		for j, c := range name {
+			if c == ':' {
+				name = name[j+1:]
+				break
+			}
+		}
+		k := -1
+		switch string(name) {
+		case "name":
+			k = aName
+		case "color":
+			k = aColor
+		case "level":
+			k = aLevel
+		case "family":
+			k = aFamily
+		case "display":
+			k = aDisplay
+		case "opacity":
+			k = aOpacity
+		case "font-style":
+			k = aSlant
+		case "visibility":
+			k = aVisibility
+		case "num-format":
+			k = aFormat
+		case "num-prefix":
+			k = aPrefix
+		case "num-suffix":
+			k = aSuffix
+		case "font-weight":
+			k = aWeight
+		case "bullet-char":
+			k = aBullet
+		case "start-value":
+			k = aStart
+		case "text-position":
+			k = aPosition
+		case "display-header":
+			k = aHeader
+		case "display-footer":
+			k = aFooter
+		case "display-levels":
+			k = aDisplayLevels
+		case "list-style-name":
+			k = aListStyle
+		case "num-letter-sync":
+			k = aSync
+		case "master-page-name":
+			k = aMaster
+		case "parent-style-name":
+			k = aParent
+		case "display-date-time":
+			k = aDateTime
+		case "display-page-number":
+			k = aPageNumber
+		case "text-underline-style":
+			k = aUnderline
+		case "use-window-font-color":
+			k = aWindowColor
+		case "default-outline-level":
+			k = aOutline
+		case "text-line-through-style":
+			k = aStrike
+		case "background-objects-visible":
+			k = aBgObjects
+		default:
+			continue
+		}
+		if a.at[k] == 0 && i+1 < manyAttrs {
+			a.at[k] = uint8(i + 1)
+		} else {
+			a.at[k] = manyAttrs
+		}
+	}
+}
+
+// get returns what the scanner's Attr(space, attrLocal[k]) returns, for
+// the start tag find was given, and does what it does: resolves the same
+// prefixes (an undeclared one ends the scan) and decodes the same value
+// (which may count a repair or a cut, and takes room from the tag's other
+// values). Where no attribute has the local name, Attr would find none.
+func (a *attrs) get(s *xmlscan.Scanner, k int, space xmlscan.Space) (v []byte, ok bool) {
+	if a.at[k] != 0 {
+		v, ok = a.lookup(s, k, space)
+	}
+	return v, ok
+}
+
+// lookup is get where an attribute has the local name. Where one has it,
+// under a prefix whose namespace is known, it is that attribute's value or
+// nothing; otherwise Attr answers.
+func (a *attrs) lookup(s *xmlscan.Scanner, k int, space xmlscan.Space) ([]byte, bool) {
+	i := int(a.at[k]) - 1
+	if i+1 == manyAttrs {
+		return s.Attr(space, attrLocal[k])
+	}
+	p := prefixOf(s.AttrNameAt(i))
+	if p == nil {
+		return s.Attr(space, attrLocal[k])
+	}
+	if !a.elemRead {
+		a.elemRead = true
+		if e := prefixOf(s.Name()); e != nil {
+			a.known[a.nKnown] = knownPrefix{e, s.Space()}
+			a.nKnown++
+		}
+	}
+	for _, kp := range a.known[:a.nKnown] {
+		if string(kp.prefix) == string(p) {
+			if kp.space != space {
+				return nil, false
+			}
+			_, _, v := s.AttrAt(i)
+			return v, true
+		}
+	}
+	v, ok := s.Attr(space, attrLocal[k])
+	if ok && a.nKnown < len(a.known) {
+		// The only attribute of the name is the one found.
+		a.known[a.nKnown] = knownPrefix{p, space}
+		a.nKnown++
+	}
+	return v, ok
+}
+
+// prefixOf returns the prefix of a qualified name if it has one and it
+// is ASCII, else nil. The scanner hands a name out as written or made
+// valid UTF-8: an ASCII prefix is as written, and resolves for an element
+// as for an attribute. (An empty one does not: it is the default
+// namespace's for an element, none for an attribute.)
+func prefixOf(name []byte) []byte {
+	for i, c := range name {
+		switch {
+		case c == ':':
+			if i == 0 {
+				return nil
+			}
+			return name[:i]
+		case c >= 0x80:
+			return nil
+		}
+	}
+	return nil
+}
+
+// value is get's value alone.
+func (a *attrs) value(s *xmlscan.Scanner, k int, space xmlscan.Space) (v []byte) {
+	if a.at[k] != 0 {
+		v, _ = a.lookup(s, k, space)
+	}
+	return v
+}
+
+// familyName returns a style's family as a string, the families ODF
+// defines without making one.
+func familyName(v []byte) string {
+	switch string(v) {
+	case "paragraph":
+		return "paragraph"
+	case "text":
+		return "text"
+	case "table":
+		return "table"
+	case "table-column":
+		return "table-column"
+	case "table-row":
+		return "table-row"
+	case "table-cell":
+		return "table-cell"
+	case "graphic":
+		return "graphic"
+	case "presentation":
+		return "presentation"
+	case "drawing-page":
+		return "drawing-page"
+	case "section":
+		return "section"
+	case "ruby":
+		return "ruby"
+	case "chart":
+		return "chart"
+	}
+	return string(v)
+}
+
+func readText(s *xmlscan.Scanner, a *attrs, t *textProps) {
+	a.find(s)
+	if v, ok := a.get(s, aDisplay, ns.Text); ok {
 		switch string(v) {
 		case "none":
 			t.display = Off
@@ -734,10 +1003,10 @@ func readText(s *xmlscan.Scanner, t *textProps) {
 			t.display = On
 		}
 	}
-	if v, ok := s.Attr(ns.FO, "color"); ok {
+	if v, ok := a.get(s, aColor, ns.FO); ok {
 		t.color = ParseColor(string(v))
 	}
-	if v, ok := s.Attr(ns.Style, "use-window-font-color"); ok && string(v) == "true" {
+	if v, ok := a.get(s, aWindowColor, ns.Style); ok && string(v) == "true" {
 		t.color = Color{Set: true, Auto: true}
 	}
 	// loext:opacity is the alpha of the font colour: "0%" declares the
@@ -745,39 +1014,39 @@ func readText(s *xmlscan.Scanner, t *textProps) {
 	// colour (use-window-font-color), whose alpha means nothing; it is
 	// read only with a definite colour, and a definite colour given
 	// without it is opaque.
-	if v, ok := s.Attr(ns.LOExt, "opacity"); ok && t.color.Known() {
+	if v, ok := a.get(s, aOpacity, ns.LOExt); ok && t.color.Known() {
 		if p, ok := percent(string(v)); ok {
 			t.opacity, t.opSet = p, true
 		}
 	} else if t.color.Set {
 		t.opacity, t.opSet = 100, true
 	}
-	if v, ok := s.Attr(ns.FO, "font-weight"); ok {
+	if v, ok := a.get(s, aWeight, ns.FO); ok {
 		t.bold = Off
 		switch w := string(v); w {
 		case "bold", "bolder", "600", "700", "800", "900":
 			t.bold = On
 		}
 	}
-	if v, ok := s.Attr(ns.FO, "font-style"); ok {
+	if v, ok := a.get(s, aSlant, ns.FO); ok {
 		t.italic = Off
 		if w := string(v); w == "italic" || w == "oblique" {
 			t.italic = On
 		}
 	}
-	if v, ok := s.Attr(ns.Style, "text-underline-style"); ok {
+	if v, ok := a.get(s, aUnderline, ns.Style); ok {
 		t.underline = Off
 		if string(v) != "none" {
 			t.underline = On
 		}
 	}
-	if v, ok := s.Attr(ns.Style, "text-line-through-style"); ok {
+	if v, ok := a.get(s, aStrike, ns.Style); ok {
 		t.strike = Off
 		if string(v) != "none" {
 			t.strike = On
 		}
 	}
-	if v, ok := s.Attr(ns.Style, "text-position"); ok {
+	if v, ok := a.get(s, aPosition, ns.Style); ok {
 		f := strings.Fields(string(v))
 		t.position = 2
 		if len(f) > 0 {
