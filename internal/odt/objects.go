@@ -179,6 +179,11 @@ func (r *reader) inlineObject(c ctxt, name string, ole bool, dst *[]gofastcore.B
 	s := &r.s
 	depth := s.Depth()
 	found := false
+	// An office:document in the element: where its start tag ends, and
+	// its name, depth and whether it was read from an entity.
+	var docTag int64
+	var docName []byte
+	docDepth := 0
 	for {
 		k := s.Next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
@@ -188,6 +193,13 @@ func (r *reader) inlineObject(c ctxt, name string, ole bool, dst *[]gofastcore.B
 			continue
 		}
 		switch {
+		case s.Space() == ns.Office && string(s.Local()) == "document" && docDepth == 0:
+			// A document held whole: a formula, a chart, or a document
+			// of a kind this library reads (its body element says).
+			docDepth, docName = s.Depth(), append([]byte(nil), s.Name()...)
+			if !s.InEntity() {
+				docTag = s.Offset()
+			}
 		case s.Space() == ns.Math && string(s.Local()) == "math":
 			r.formula(s, c, dst)
 			found = true
@@ -195,8 +207,8 @@ func (r *reader) inlineObject(c ctxt, name string, ole bool, dst *[]gofastcore.B
 			r.chart(s, c, name, dst)
 			found = true
 		case s.Space() == ns.Office && bodyMIME[string(s.Local())] != "":
-			r.addUnread("embedded document held in a flat file", "embedded documents held in a flat file")
-			s.Skip()
+			r.flatDocument(name, bodyMIME[string(s.Local())], docTag, docDepth, docName)
+			docDepth = 0
 		case ole && s.Space() == ns.Office && string(s.Local()) == "binary-data":
 			if data := r.binaryData(); len(data) > 0 {
 				label := name
@@ -211,6 +223,53 @@ func (r *reader) inlineObject(c ctxt, name string, ole bool, dst *[]gofastcore.B
 	}
 	return found
 }
+
+// flatDocument hands on a document held whole in a flat file's object,
+// whose body element is current: the office:document around it, from its
+// start tag (which ends at tag, at depth) to its end tag, read from the
+// file as a flat file of the kind mime says, named by the frame. One that
+// cannot be (its bytes not found as they should be, no office:document
+// around the body) is counted in input.unread_content.
+func (r *reader) flatDocument(name, mime string, tag int64, depth int, qname []byte) {
+	s := &r.s
+	s.Skip()
+	if depth == 0 || tag == 0 || !r.pkg.Flat() {
+		r.addUnread(unreadFlatDocument, unreadFlatDocuments)
+		return
+	}
+	// To the end of the office:document.
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF {
+			r.addUnread(unreadFlatDocument, unreadFlatDocuments)
+			return
+		}
+		if k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k == xmlscan.Start {
+			s.Skip()
+		}
+	}
+	if s.InEntity() {
+		r.addUnread(unreadFlatDocument, unreadFlatDocuments)
+		return
+	}
+	data, ok := r.pkg.FlatElement(tag, s.Offset(), qname)
+	if !ok {
+		r.addUnread(unreadFlatDocument, unreadFlatDocuments)
+		return
+	}
+	if name == "" {
+		name = "object"
+	}
+	r.child(name, mime+"-flat-xml", func() ([]byte, error) { return data, nil })
+}
+
+const (
+	unreadFlatDocument  = "embedded document held in a flat file"
+	unreadFlatDocuments = "embedded documents held in a flat file"
+)
 
 // child hands an embedded file to Options.Child, with the decompression
 // budget settled before and after, and keeps the document it gives.

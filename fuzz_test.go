@@ -206,6 +206,10 @@ var (
 	flatSeeds = []string{
 		`<office:meta><dc:title>t</dc:title></office:meta><office:master-styles><style:master-page style:name="S"><style:footer><text:p>f</text:p></style:footer></style:master-page></office:master-styles>` +
 			`<office:body><office:text><text:p><draw:frame><draw:image><office:binary-data>iVBORw0KGgo=</office:binary-data></draw:image></draw:frame>x</text:p></office:text></office:body>`,
+		// A text document held whole in a frame, itself holding a drawing.
+		`<office:body><office:text><text:p><draw:frame draw:name="F"><draw:object><office:document office:mimetype="x"><office:body><office:text><text:h>h</text:h>` +
+			`<text:p><draw:frame><draw:object><office:document><office:body><office:drawing><draw:page><draw:custom-shape><text:p>d</text:p></draw:custom-shape></draw:page></office:drawing></office:body></office:document></draw:object></draw:frame></text:p>` +
+			`</office:text></office:body></office:document></draw:object></draw:frame>x</text:p></office:text></office:body>`,
 	}
 )
 
@@ -229,7 +233,12 @@ func FuzzFlat(f *testing.F) {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		fuzzExtract(t, fuzzFlat(data), richOpts())
+		// With its held documents read, as deep as the limits allow.
+		opts := richOpts()
+		opts.Child = func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+			return Extract(ctx, r, size, o)
+		}
+		fuzzExtract(t, fuzzFlat(data), opts)
 	})
 }
 
