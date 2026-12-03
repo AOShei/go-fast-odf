@@ -229,35 +229,56 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "%s: %s\n", path, note)
 			}
 		}
-		switch *format {
-		case "json":
-			buf, err = doc.AppendJSON(buf[:0], jsonOpts)
-			if err == nil {
-				buf = append(buf, '\n')
-				_, err = w.Write(buf)
+		// With -children=separate, each embedded document is a document of
+		// its own after its parent, traced to where it stands.
+		docs := []*gofastcore.Document{doc}
+		if renderFlags.Separate() {
+			docs = doc.Separate()
+		}
+		for i, d := range docs {
+			if err != nil {
+				break
 			}
-			if cap(buf) > jsonBufferLimit {
-				buf = nil
-			}
-		case "markdown":
-			if len(inputs) > 1 {
-				if written > 0 {
+			switch *format {
+			case "json":
+				o := jsonOpts
+				if len(docs) > 1 {
+					o = nil // one line per document
+				}
+				buf, err = d.AppendJSON(buf[:0], o)
+				if err == nil {
+					buf = append(buf, '\n')
+					_, err = w.Write(buf)
+				}
+				if cap(buf) > jsonBufferLimit {
+					buf = nil
+				}
+			case "markdown":
+				if i > 0 {
 					fmt.Fprintln(w)
 				}
-				fmt.Fprintf(w, "<!-- %s -->\n\n", strings.ReplaceAll(path, "--", "- -"))
-			}
-			if err = doc.WriteMarkdown(w, render); err == nil {
-				_, err = fmt.Fprintln(w)
-			}
-		default:
-			if len(inputs) > 1 {
-				if written > 0 {
+				if len(inputs) > 1 && i == 0 {
+					if written > 0 {
+						fmt.Fprintln(w)
+					}
+					fmt.Fprintf(w, "<!-- %s -->\n\n", strings.ReplaceAll(path, "--", "- -"))
+				}
+				if err = d.WriteMarkdown(w, render); err == nil {
+					_, err = fmt.Fprintln(w)
+				}
+			default:
+				if i > 0 {
 					fmt.Fprintln(w)
 				}
-				fmt.Fprintf(w, "==> %s <==\n", path)
-			}
-			if err = doc.WriteText(w, render); err == nil {
-				_, err = fmt.Fprintln(w)
+				if len(inputs) > 1 && i == 0 {
+					if written > 0 {
+						fmt.Fprintln(w)
+					}
+					fmt.Fprintf(w, "==> %s <==\n", path)
+				}
+				if err = d.WriteText(w, render); err == nil {
+					_, err = fmt.Fprintln(w)
+				}
 			}
 		}
 		if err == nil {

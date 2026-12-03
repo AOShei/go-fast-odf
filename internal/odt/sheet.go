@@ -399,6 +399,7 @@ func (r *reader) namedRanges(sheet string) {
 func (r *reader) sheet(n int) gofastcore.Part {
 	name := r.name(r.attr(ns.Table, "name"))
 	part := gofastcore.Part{Kind: gofastcore.PartSheet, Number: n, Name: name}
+	r.partNo = n
 	// table:display="false", declared through the table's style. This
 	// includes LibreOffice's copies of sheets of other files that
 	// formulas refer to: the file declares them hidden.

@@ -12,6 +12,7 @@ import (
 	_ "image/png"
 	"io"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
@@ -47,10 +48,30 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
 	start := len(*dst)
 	from := r.at
+	kids := len(r.children)
 	defer func() {
 		// What it gives that has no place of its own (a picture, a
 		// formula; a text box's paragraphs have theirs) is at its element.
 		r.placeFrom(*dst, start, from)
+		// The documents it embeds stand where it does, in this part; the
+		// picture it shows of the first names it.
+		if len(r.children) > kids {
+			loc := r.loc(from)
+			for _, c := range r.children[kids:] {
+				if c != nil && c.Source.Origin == nil {
+					c.Source.Origin = &gofastcore.ChildPlace{Part: r.partNo, Loc: loc}
+				}
+			}
+			for i := start; i < len(*dst); i++ {
+				if b := &(*dst)[i]; b.Kind == gofastcore.KindImage {
+					if b.Attrs == nil {
+						b.Attrs = map[string]string{}
+					}
+					b.Attrs[gofastcore.AttrChild] = strconv.Itoa(kids + 1)
+					break
+				}
+			}
+		}
 	}()
 	var box gofastcore.Rect
 	boxed := false

@@ -242,3 +242,41 @@ func TestChildrenFlag(t *testing.T) {
 		t.Errorf("-children=false: %q", got)
 	}
 }
+
+// -children=separate writes each embedded document, at any depth, as a
+// document of its own after its parent, traced to its frame: its path
+// among the children, its parent, its part and its place.
+func TestChildrenSeparate(t *testing.T) {
+	a := filepath.Join(t.TempDir(), "a.odt")
+	nested(t, a, 2)
+	var out, errs bytes.Buffer
+	if code := run(context.Background(), []string{"-children=separate", a}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	var paths []string
+	dec := json.NewDecoder(&out)
+	for dec.More() {
+		var d gofastcore.Document
+		if err := dec.Decode(&d); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Validate(); err != nil {
+			t.Errorf("%s: %v", d.Source.Name, err)
+		}
+		if o := d.Source.Origin; o != nil {
+			if o.Part != 1 || o.Loc.Length == 0 || o.Parent == "" {
+				t.Errorf("%s: origin %+v", d.Source.Name, o)
+			}
+			paths = append(paths, o.Path)
+		}
+	}
+	// Object 1 and its Object 1, then Object 2 (OLE, listed).
+	if strings.Join(paths, " ") != "1 1.1 2" {
+		t.Errorf("paths %v", paths)
+	}
+	text := new(bytes.Buffer)
+	run(context.Background(), []string{"-children=separate", "-format", "text", a}, text, &errs)
+	if !strings.Contains(text.String(), "[child 1.1:") {
+		t.Errorf("text %q", text.String())
+	}
+}
