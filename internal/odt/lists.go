@@ -291,7 +291,7 @@ func (r *reader) list(c ctxt, dst *[]gofastcore.Block) {
 	}
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -327,7 +327,7 @@ func (r *reader) item(c ctxt, l *listCtx, it *itemCtx, dst *[]gofastcore.Block) 
 	var givenCut bool
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -394,7 +394,7 @@ func (r *reader) numberedParagraph(c ctxt, dst *[]gofastcore.Block) {
 	var givenCut bool
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}

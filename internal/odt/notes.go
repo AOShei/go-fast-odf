@@ -64,12 +64,13 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 // the end of the document. The citation is the label.
 func (r *reader) note(p *para, ru run) {
 	s := &r.s
+	from := r.at
 	var marker string
 	var body []gofastcore.Block
 	markerCut := false
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -95,7 +96,7 @@ func (r *reader) note(p *para, ru run) {
 	}
 	dst := &p.after
 	if text != "" {
-		b := gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: text, Spans: spans, Display: all}
+		b := gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: text, Spans: spans, Display: all, Loc: r.loc(from)}
 		if !r.emit(dst, b) {
 			return
 		}
@@ -106,12 +107,13 @@ func (r *reader) note(p *para, ru run) {
 // annotation reads office:annotation: a comment, kept as a note.
 func (r *reader) annotation(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
+	from := r.at
 	var author, date string
 	var cuts int64 // of author and date, said if the comment is given
 	var body []gofastcore.Block
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -143,7 +145,7 @@ func (r *reader) annotation(c ctxt, dst *[]gofastcore.Block) {
 		if date != "" {
 			attrs[gofastcore.AttrDate] = date
 		}
-		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Spans: spans, Display: all, Attrs: attrs}
+		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Spans: spans, Display: all, Attrs: attrs, Loc: r.loc(from)}
 		whole(&b, c.hidden)
 		if !r.emit(dst, b) {
 			return
@@ -159,7 +161,7 @@ func (r *reader) trackedChanges() {
 	depth := s.Depth()
 	var id string
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -190,7 +192,7 @@ func (r *reader) readDeletion(d *deletion) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -200,7 +202,7 @@ func (r *reader) readDeletion(d *deletion) {
 		if s.Space() == ns.Office && string(s.Local()) == "change-info" {
 			cd := s.Depth()
 			for {
-				k := s.Next()
+				k := r.next()
 				if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < cd {
 					break
 				}

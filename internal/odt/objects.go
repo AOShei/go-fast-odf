@@ -185,7 +185,7 @@ func (r *reader) inlineObject(c ctxt, name string, ole bool, dst *[]gofastcore.B
 	var docName []byte
 	docDepth := 0
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -239,7 +239,7 @@ func (r *reader) flatDocument(name, mime string, tag int64, depth int, qname []b
 	}
 	// To the end of the office:document.
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF {
 			r.addUnread(unreadFlatDocument, unreadFlatDocuments)
 			return
@@ -659,7 +659,7 @@ func (r *reader) readForms() {
 	var cur *control
 	curDepth := 0
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}

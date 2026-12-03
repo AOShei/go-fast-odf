@@ -3,6 +3,14 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.9.0
+
+Source traceability for ODF text (the audit's fix 2: ODT blocks had no place but an `xml:id` or bookmark, ~2%). Pins go-fast-core v0.4.0.
+
+- **Every block has its place**, `Loc.Offset`/`Length`, the bytes of its element in its stream: the text body's `Part.Path` is `content.xml` (new), and a block from `styles.xml` (a header's or footer's paragraph) names it in `Loc.Path`, as does every block of a spreadsheet, presentation or drawing (whose parts name no stream; their cell ranges and boxes are kept). A paragraph or heading its `text:p`/`text:h`, a table its `table:table` and **each row its `table:table-row` in `Table.RowLocs`** (new; a repeated row's place shared by its repetitions), a footnote its `text:note`, a comment its `office:annotation`, a picture, formula or chart its `draw:frame`. A flat file's places are in the file itself and name no stream.
+- Over the shared corpus's dev ODF files, every placed block's bytes begin and end at the element it came from; 94% of ODT blocks are placed (the rest: stored data, and 3 notes of tracked deletions), and every block of presentations and drawings but stored data. Output otherwise the same, dev and held-out (held-out run and counted only), with and without spans. `TestTextPlaces` (a package and its flat form); `FuzzFlat` checks every place is in the flat file (240 s).
+- Cost on the dev ODF files: +0.4% instructions, +0.2% bytes.
+
 ## v0.8.0
 
 - **A document held whole in a flat file is handed on, and listed in `Children`.** In a flat file (`.fodt`, `.fods`, `.fodp`, `.fodg`), LibreOffice writes an embedded text document, spreadsheet, presentation or drawing whole in its frame's `draw:object`, as an `office:document`. It was counted in `input.unread_content` ("embedded document held in a flat file") and not read. Its bytes are now handed to `Options.ExtractChild` as a flat file of their own (media type `…-flat-xml`, by its body element), named by the frame or else `object`, with the file's XML declaration and the namespace declarations of the file's root that it lacks, as the documents of a package are handed on packed. Formulas and charts held so are read in place as before. One whose bytes cannot be taken out as they stand (read from an entity's replacement, a file not in UTF-8) is still counted. **Changes output**: such files gain a child and lose the warning. Checked on LibreOffice's own flat form of the corpus's `lo-bnc822341.odp`: the child's text is that of the packaged file's child. No file of the shared corpus has such a document (odf-flat, odt, ods, odp, odg, dev and held-out, held-out run and counted only): none changes. `TestFlatHeldDocument`, `TestEmbeddedDrawing`; `FuzzFlat` now reads held documents (12.8 M inputs).

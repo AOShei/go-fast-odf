@@ -29,9 +29,11 @@ type rowIn struct {
 	repeat int
 	header bool
 	hidden gofastcore.Display
+	loc    gofastcore.Location // its element's place, which its repetitions share
 }
 
 type tableIn struct {
+	loc   gofastcore.Location // its element's place
 	rows  []rowIn
 	cols  []gofastcore.Display // per column, as far as declared
 	after []gofastcore.Block
@@ -81,7 +83,9 @@ func (r *reader) namedTable(c ctxt, fallback string, inFrame bool, dst *[]gofast
 	}
 	name = cutName(name, &cuts)
 	t := &tableIn{firstRow: inFrame && r.attr(ns.Table, "use-first-row-styles") == "true"}
+	from := r.at
 	r.tableBody(c, t, false)
+	t.loc = r.loc(from)
 	if r.stopped {
 		return
 	}
@@ -100,7 +104,7 @@ func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -134,6 +138,7 @@ func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
 
 func (r *reader) row(c ctxt, t *tableIn, header bool) {
 	s := &r.s
+	from := r.at
 	rows := asked(r.attr(ns.Table, "number-rows-repeated"))
 	row := rowIn{repeat: int(min(rows, maxRepeat)), header: header,
 		hidden: visibility(r.attr(ns.Table, "visibility"))}
@@ -142,7 +147,7 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 	width := 0
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -189,6 +194,7 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 		r.lost(capTableCols, satMul(lostCols, int64(row.repeat)))
 		r.lost(capTableRows, rows-int64(row.repeat))
 	}
+	row.loc = r.loc(from)
 	t.rows = append(t.rows, row)
 }
 
@@ -268,6 +274,7 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 			}
 			r.cells += int64(width)
 			tb.Rows = append(tb.Rows, cells)
+			tb.RowLocs = append(tb.RowLocs, row.loc)
 			if row.hidden != 0 {
 				tb.Display = append(tb.Display, gofastcore.DisplayCells{Row: at, Col: 0, RowSpan: 1, ColSpan: width, Display: row.hidden})
 				hiddenAll |= row.hidden
@@ -311,5 +318,5 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 			hiddenAll |= h
 		}
 	}
-	return gofastcore.Block{Kind: gofastcore.KindTable, Table: tb, Display: hiddenAll}, true
+	return gofastcore.Block{Kind: gofastcore.KindTable, Table: tb, Display: hiddenAll, Loc: t.loc}, true
 }
