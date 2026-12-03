@@ -100,7 +100,7 @@ func (r *reader) spreadsheet(serr error) []gofastcore.Part {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -160,7 +160,7 @@ func (r *reader) ddeLinks() {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -267,7 +267,7 @@ func (r *reader) readValidations() {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -341,7 +341,7 @@ func (r *reader) namedRanges(sheet string) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -425,7 +425,7 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -527,7 +527,7 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 	col := 0
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -720,7 +720,7 @@ func (r *reader) cellContent(content *[]gofastcore.Block) []gofastcore.Block {
 	var drawn []gofastcore.Block
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return drawn
 		}

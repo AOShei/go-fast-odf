@@ -46,6 +46,12 @@ var mimeByExt = map[string]string{
 func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
 	start := len(*dst)
+	from := r.at
+	defer func() {
+		// What it gives that has no place of its own (a picture, a
+		// formula; a text box's paragraphs have theirs) is at its element.
+		r.placeFrom(*dst, start, from)
+	}()
 	var box gofastcore.Rect
 	boxed := false
 	if r.page != nil {
@@ -108,7 +114,7 @@ func (r *reader) drawChildren(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -149,7 +155,7 @@ func (r *reader) notesFrame(c ctxt, dst *[]gofastcore.Block) {
 	kind := "" // of an object, its singular
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -221,7 +227,7 @@ func (r *reader) notesObject(ole bool) string {
 		// Held in the element (a flat file).
 		depth := s.Depth()
 		for {
-			k := s.Next()
+			k := r.next()
 			if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 				break
 			}
@@ -247,7 +253,7 @@ func (r *reader) groupInOrder(c ctxt, dst *[]gofastcore.Block) {
 	var shapes [][]gofastcore.Block
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -286,7 +292,7 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 	replaced := false                    // an object or table of the frame became blocks of its own
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -408,7 +414,7 @@ func (r *reader) imageMap(dst *[]gofastcore.Block) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -439,7 +445,7 @@ func (r *reader) area(link string, dst *[]gofastcore.Block) {
 	var first string // the title or description given first
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -517,7 +523,7 @@ func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) bool {
 	var text []gofastcore.Block
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -601,7 +607,7 @@ func (r *reader) binaryData() []byte {
 	over := false
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -689,6 +695,8 @@ func (r *reader) masterPages(part *gofastcore.Part) (headers, footers []gofastco
 		return nil, nil
 	}
 	c, err := r.pkg.Scan("styles.xml", &r.s)
+	defer func(m string) { r.member = m }(r.member)
+	r.member = "styles.xml" // places in it are in it
 	if err != nil {
 		return nil, nil
 	}
@@ -699,7 +707,7 @@ func (r *reader) masterPages(part *gofastcore.Part) (headers, footers []gofastco
 	s := &r.s
 	inMasters := false
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF {
 			break
 		}

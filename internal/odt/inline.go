@@ -138,7 +138,7 @@ func (r *reader) lineBreak(p *para, ru *run) {
 func (r *reader) inline(p *para, ru run, depth int) {
 	s := &r.s
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -452,7 +452,7 @@ func (r *reader) dropDown(p *para, ru run) {
 	var values []string
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -488,7 +488,7 @@ func (r *reader) ruby(p *para, ru run) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}

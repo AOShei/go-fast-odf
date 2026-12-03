@@ -125,7 +125,7 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 		s := &r.s
 		depth := s.Depth()
 		for {
-			k := s.Next()
+			k := r.next()
 			if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 				break
 			}
@@ -272,7 +272,7 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 	var comments []gofastcore.Block
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -375,7 +375,7 @@ func (r *reader) notesPage(n int, use *slideUse) []gofastcore.Block {
 	var hf []gofastcore.Block
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -763,6 +763,8 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 		return nil, nil
 	}
 	c, err := r.pkg.Scan("styles.xml", &r.s)
+	defer func(m string) { r.member = m }(r.member)
+	r.member = "styles.xml" // places in it are in it
 	if err != nil {
 		return nil, nil
 	}
@@ -773,7 +775,7 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 	out := map[string]*masterPage{}
 	s := &r.s
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF {
 			break
 		}
@@ -839,7 +841,7 @@ func (r *reader) masterItems(name string) *masterPage {
 	var items []item
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
@@ -916,7 +918,7 @@ func (r *reader) notesMaster(name string, m *masterPage) {
 	defer func() { r.inNotes = false }()
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}

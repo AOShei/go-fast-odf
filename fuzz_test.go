@@ -45,6 +45,22 @@ func fuzzExtract(t *testing.T, data []byte, opts *gofastcore.Options) {
 	if err := doc.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
+	// A flat file's places are in it, naming no stream.
+	if bytes.HasPrefix(data, []byte("<office:document")) {
+		for _, p := range doc.Parts {
+			for _, b := range p.Blocks {
+				ls := []gofastcore.Location{b.Loc}
+				if b.Table != nil {
+					ls = append(ls, b.Table.RowLocs...)
+				}
+				for _, l := range ls {
+					if l.Path != "" || p.Path != "" || l.Offset < 0 || l.Length < 0 || l.Offset+l.Length > int64(len(data)) {
+						t.Fatalf("place %+v (part path %q) not in the flat file of %d bytes", l, p.Path, len(data))
+					}
+				}
+			}
+		}
+	}
 }
 
 // stream is a stream the fuzz targets write into a package.

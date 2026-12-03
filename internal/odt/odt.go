@@ -96,6 +96,14 @@ type reader struct {
 	budget *gofastcore.TextBudget
 	s      xmlscan.Scanner
 	sc     style.Scope
+	// at is where the element whose Start was just read (by next) begins
+	// in the stream; member is the stream being read ("content.xml",
+	// "styles.xml"), whose bytes the places of its blocks are in, and
+	// partPath the Path of the part being built (Location.Path is given
+	// where they differ). In a flat file the streams are the file itself,
+	// and places name none.
+	at               int64
+	member, partPath string
 
 	stopped  bool
 	limitMsg string
@@ -170,7 +178,7 @@ type reader struct {
 // Read reads content.xml (and styles.xml for headers and footers).
 func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastcore.Options, cfg Config) (*Result, error) {
 	r := &reader{
-		ctx: ctx, pkg: pkg, set: set, opts: opts,
+		ctx: ctx, pkg: pkg, set: set, opts: opts, member: "content.xml",
 		budget:    gofastcore.TextBudgetFrom(ctx),
 		maxCells:  cfg.MaxCells,
 		deletions: map[string]*deletion{},
@@ -280,6 +288,10 @@ func (r *reader) addUnread(one, many string) {
 // master pages.
 func (r *reader) textBody(serr error) gofastcore.Part {
 	part := gofastcore.Part{Kind: gofastcore.PartBody, Number: 1, Blocks: []gofastcore.Block{}}
+	if !r.pkg.Flat() {
+		part.Path = "content.xml" // its blocks' places are in it
+	}
+	r.member, r.partPath = "content.xml", part.Path
 	var body []gofastcore.Block
 	if serr == nil && r.s.Depth() == 3 {
 		r.blocks(ctxt{}, &body)
@@ -431,7 +443,7 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -516,7 +528,7 @@ func (r *reader) section(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -594,7 +606,7 @@ func (r *reader) ddeDecls() {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -610,7 +622,7 @@ func (r *reader) userFields() {
 	s := &r.s
 	depth := s.Depth()
 	for {
-		k := s.Next()
+		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -681,6 +693,7 @@ type para struct {
 // opens.
 func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcore.Block) {
 	s := &r.s
+	from := r.at // reading its content sets r.at again
 	ps := r.paraStyle()
 	var cuts int64     // of the anchor, said if the paragraph is given
 	markerCut := false // of the label given, said likewise
@@ -732,7 +745,8 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 	if waste := written - len(text); waste > 0 && !r.stopped && !r.budget.Take(waste) {
 		r.stop(textCut)
 	}
-	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Loc: gofastcore.Location{Anchor: anchor}}
+	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Loc: r.loc(from)}
+	b.Loc.Anchor = anchor
 	if text != "" {
 		b.Text, b.Spans, b.Display = text, spans, display
 	}
@@ -882,4 +896,35 @@ func whole(b *gofastcore.Block, h gofastcore.Display) {
 		return
 	}
 	b.SetDisplayWhole(h)
+}
+
+// next reads the next token, noting where it begins (r.at): a block
+// element's place begins there.
+func (r *reader) next() xmlscan.Kind {
+	r.at = r.s.Offset()
+	return r.s.Next()
+}
+
+// loc is the place of the element that began at from and has just ended:
+// its bytes in the stream being read, named where it is not the part's.
+func (r *reader) loc(from int64) gofastcore.Location {
+	l := gofastcore.Location{Offset: from, Length: max(r.s.Offset()-from, 0)}
+	if !r.pkg.Flat() && r.member != r.partPath {
+		l.Path = r.member
+	}
+	return l
+}
+
+// placeFrom gives the blocks of dst from index start on that have no byte
+// place the place of the element that began at from and has just ended.
+func (r *reader) placeFrom(dst []gofastcore.Block, start int, from int64) {
+	if start >= len(dst) {
+		return
+	}
+	l := r.loc(from)
+	for i := start; i < len(dst); i++ {
+		if b := &dst[i]; b.Loc.Length == 0 && b.Loc.Offset == 0 {
+			b.Loc.Offset, b.Loc.Length, b.Loc.Path = l.Offset, l.Length, l.Path
+		}
+	}
 }
