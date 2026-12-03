@@ -3,6 +3,10 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.7.1
+
+- **Pins go-fast-core v0.3.1; embedded files are handed over with `OwnedBytes`.** Every embedded file given to `Options.Child` (a sub-document packed as a package of its own, an OLE object's member or what core's `oleobject` takes out of it, an object of a flat file decoded from base64) is read into a buffer of its own, and is now handed over as `gofastcore.OwnedBytes(data)` instead of `bytes.NewReader(data)`, so that go-fast-pdf reads an embedded PDF in place, without a second copy. The output is unchanged.
+
 ## v0.7.0
 
 - **A script's or macro's language is `Block.Language` (go-fast-core v0.3.0, schema 0.4)**, `"language"` on the block in JSON, where it was `Attrs["language"]`: `text:script` code and Basic modules in the stored part.

@@ -233,7 +233,10 @@ func (r *reader) child(name, mime string, read func() ([]byte, error)) bool {
 	}
 	budget := gofastcore.DecodeBudgetFrom(r.ctx)
 	r.pkg.Sync(budget)
-	doc := r.opts.ExtractChild(r.ctx, name, mime, bytes.NewReader(data), int64(len(data)))
+	// What read gives is the file's own: a member read or a package
+	// written for this call, base64 decoded from a flat file, or what
+	// oleobject takes out of one of those; nothing writes into it again.
+	doc := r.opts.ExtractChild(r.ctx, name, mime, gofastcore.OwnedBytes(data), int64(len(data)))
 	r.pkg.Sync(budget)
 	r.children = append(r.children, doc)
 	return false
