@@ -145,6 +145,12 @@ func TestEmbeddedDrawing(t *testing.T) {
 		t.Errorf("child media type %q", mimes[0])
 	}
 	check(t, doc.Children[0].Parts[0].Blocks, `paragraph Inside`)
+	// It stands where its frame does, in the body's content.xml.
+	if o := doc.Children[0].Source.Origin; o == nil || o.Part != 1 || o.Loc.Length == 0 || o.Loc.Path != "" {
+		t.Errorf("child origin %+v", o)
+	} else if body := content("", `<text:p>Before</text:p><text:p><draw:frame><draw:object xlink:href="./Object 1"/></draw:frame></text:p>`); body[o.Loc.Offset:o.Loc.Offset+o.Loc.Length] != `<draw:frame><draw:object xlink:href="./Object 1"/></draw:frame>` {
+		t.Errorf("child origin at %q", body[o.Loc.Offset:o.Loc.Offset+o.Loc.Length])
+	}
 
 	flat := []byte(`<office:document` + namespaces + ` office:mimetype="application/vnd.oasis.opendocument.text"><office:body><office:text>` +
 		`<text:p>Before</text:p><text:p><draw:frame><draw:object><office:document><office:body><office:drawing><draw:page><draw:custom-shape><text:p>Held</text:p></draw:custom-shape></draw:page></office:drawing></office:body></office:document></draw:object></draw:frame></text:p>` +

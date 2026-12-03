@@ -3,6 +3,12 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.10.0
+
+- **Every embedded document says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the part its frame is in (the text body, a slide, a sheet; none on a master page, which every slide shares) and the frame's place (`draw:frame`'s bytes in its stream, or in a flat file). **The frame's replacement picture names its document** (`Attrs["child"]`). Pins go-fast-core v0.4.1.
+- **The command writes embedded documents as documents of their own with `-children=separate`**, at any depth, each after its parent with its `source.origin`. `TestChildrenSeparate`; `TestEmbeddedDrawing` checks the origin is the frame's bytes.
+- Over the shared corpus's ODF files (dev and held-out, held-out run and counted only): output the same but for the 3 files with embedded documents, which gain their origins.
+
 ## v0.9.0
 
 Source traceability for ODF text (the audit's fix 2: ODT blocks had no place but an `xml:id` or bookmark, ~2%). Pins go-fast-core v0.4.0.

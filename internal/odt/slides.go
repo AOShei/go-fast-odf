@@ -157,6 +157,7 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 		}
 		serr = s.Err()
 		if serr == nil && !r.stopped && r.ctx.Err() == nil {
+			r.partNo = 0 // the master pages are every slide's
 			r.addMasters(parts, uses)
 		}
 	}
@@ -242,6 +243,7 @@ type slideUse struct {
 func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 	s := &r.s
 	part := gofastcore.Part{Kind: gofastcore.PartSlide, Number: n}
+	r.partNo = n
 	what := "slide"
 	if r.pages {
 		part.Kind, what = gofastcore.PartPage, "page"

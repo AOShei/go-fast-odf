@@ -104,6 +104,10 @@ type reader struct {
 	// and places name none.
 	at               int64
 	member, partPath string
+	// partNo is the number of the part being read, which a frame's
+	// embedded document stands in (Source.Origin); 0 where none (master
+	// pages, which every slide shares).
+	partNo int
 
 	stopped  bool
 	limitMsg string
@@ -288,6 +292,7 @@ func (r *reader) addUnread(one, many string) {
 // master pages.
 func (r *reader) textBody(serr error) gofastcore.Part {
 	part := gofastcore.Part{Kind: gofastcore.PartBody, Number: 1, Blocks: []gofastcore.Block{}}
+	r.partNo = 1
 	if !r.pkg.Flat() {
 		part.Path = "content.xml" // its blocks' places are in it
 	}
