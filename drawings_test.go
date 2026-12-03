@@ -149,13 +149,22 @@ func TestEmbeddedDrawing(t *testing.T) {
 	flat := []byte(`<office:document` + namespaces + ` office:mimetype="application/vnd.oasis.opendocument.text"><office:body><office:text>` +
 		`<text:p>Before</text:p><text:p><draw:frame><draw:object><office:document><office:body><office:drawing><draw:page><draw:custom-shape><text:p>Held</text:p></draw:custom-shape></draw:page></office:drawing></office:body></office:document></draw:object></draw:frame></text:p>` +
 		`</office:text></office:body></office:document>`)
-	fdoc, err := Extract(context.Background(), bytes.NewReader(flat), int64(len(flat)), nil)
+	// Held whole in a flat file, the drawing is a flat file of its own,
+	// with the namespaces the file's root declares and it does not.
+	mimes = nil
+	fdoc, err := Extract(context.Background(), bytes.NewReader(flat), int64(len(flat)), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hasWarning(fdoc, gofastcore.WarnInputUnreadContent) {
-		t.Errorf("a drawing held in a flat file is not said to be unread: %+v", fdoc.AllWarnings())
+	if hasWarning(fdoc, gofastcore.WarnInputUnreadContent) || len(fdoc.Children) != 1 || len(mimes) != 1 || mimes[0] != drawMIME+"-flat-xml" {
+		t.Fatalf("a drawing held in a flat file: children %d %v, warnings %+v", len(fdoc.Children), mimes, fdoc.AllWarnings())
 	}
+	child := fdoc.Children[0]
+	if child.Source.Name != "object" || child.Source.Format != "fodg" {
+		t.Errorf("child source %+v", child.Source)
+	}
+	check(t, child.Parts[0].Blocks, `paragraph Held`)
+	check(t, fdoc.Parts[0].Blocks, `paragraph Before`)
 }
 
 // TestTextOnPicture: the text a picture holds (draw:image with text:p or
@@ -300,5 +309,44 @@ note Garden`)
 			t.Errorf("%s: no input.active_content", name)
 		}
 		check(t, body(t, doc), "paragraph Plan\nimage Site plan\nnote Run")
+	}
+}
+
+// As LibreOffice writes a flat file: an XML declaration, and a text
+// document held in a spreadsheet's frame with its own namespace
+// declarations and its own styles. It is handed on as a flat text file
+// named by its frame, its text read there and not in the spreadsheet.
+func TestFlatHeldDocument(t *testing.T) {
+	flat := []byte(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<office:document` + namespaces + ` office:mimetype="application/vnd.oasis.opendocument.spreadsheet">` +
+		`<office:body><office:spreadsheet><table:table table:name="S"><table:table-row><table:table-cell office:value-type="string"><text:p>Cell</text:p>` +
+		`<draw:frame draw:name="Notes"><draw:object>` + "\n   " +
+		`<office:document` + namespaces + ` office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">` +
+		`<office:automatic-styles><style:style style:name="P1" style:family="paragraph"/></office:automatic-styles>` +
+		`<office:body><office:text><text:h text:outline-level="1">Title</text:h><text:p text:style-name="P1">Inner &amp; text</text:p></office:text></office:body>` +
+		`</office:document>` + "\n  " + `</draw:object></draw:frame>` +
+		`</table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document>`)
+	var mimes []string
+	opts := &gofastcore.Options{Child: func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+		mimes = append(mimes, mime)
+		return Extract(ctx, r, size, o)
+	}}
+	doc, err := Extract(context.Background(), bytes.NewReader(flat), int64(len(flat)), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Children) != 1 || len(mimes) != 1 || mimes[0] != textMIME+"-flat-xml" || hasWarning(doc, gofastcore.WarnInputUnreadContent) {
+		t.Fatalf("children %d %v, warnings %+v", len(doc.Children), mimes, doc.AllWarnings())
+	}
+	child := doc.Children[0]
+	if child.Source.Name != "Notes" || child.Source.Format != "fodt" {
+		t.Errorf("child source %+v", child.Source)
+	}
+	check(t, child.Parts[0].Blocks, "heading1 Title\nparagraph Inner & text")
+	for _, p := range doc.Parts {
+		for _, b := range p.Blocks {
+			if strings.Contains(b.Text, "Inner") || b.Table != nil && strings.Contains(strings.Join(b.Table.Rows[0], " "), "Inner") {
+				t.Errorf("the held document's text is in the spreadsheet: %+v", b)
+			}
+		}
 	}
 }

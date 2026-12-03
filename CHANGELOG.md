@@ -3,6 +3,10 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.8.0
+
+- **A document held whole in a flat file is handed on, and listed in `Children`.** In a flat file (`.fodt`, `.fods`, `.fodp`, `.fodg`), LibreOffice writes an embedded text document, spreadsheet, presentation or drawing whole in its frame's `draw:object`, as an `office:document`. It was counted in `input.unread_content` ("embedded document held in a flat file") and not read. Its bytes are now handed to `Options.ExtractChild` as a flat file of their own (media type `…-flat-xml`, by its body element), named by the frame or else `object`, with the file's XML declaration and the namespace declarations of the file's root that it lacks, as the documents of a package are handed on packed. Formulas and charts held so are read in place as before. One whose bytes cannot be taken out as they stand (read from an entity's replacement, a file not in UTF-8) is still counted. **Changes output**: such files gain a child and lose the warning. Checked on LibreOffice's own flat form of the corpus's `lo-bnc822341.odp`: the child's text is that of the packaged file's child. No file of the shared corpus has such a document (odf-flat, odt, ods, odp, odg, dev and held-out, held-out run and counted only): none changes. `TestFlatHeldDocument`, `TestEmbeddedDrawing`; `FuzzFlat` now reads held documents (12.8 M inputs).
+
 ## v0.7.1
 
 - **Pins go-fast-core v0.3.1; embedded files are handed over with `OwnedBytes`.** Every embedded file given to `Options.Child` (a sub-document packed as a package of its own, an OLE object's member or what core's `oleobject` takes out of it, an object of a flat file decoded from base64) is read into a buffer of its own, and is now handed over as `gofastcore.OwnedBytes(data)` instead of `bytes.NewReader(data)`, so that go-fast-pdf reads an embedded PDF in place, without a second copy. The output is unchanged.
