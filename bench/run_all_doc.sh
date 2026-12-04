@@ -11,6 +11,9 @@ PY=$B/.venv-text/bin/python
 RS=$B/rust-target/release/rsdoc
 GO=$HERE/godoc/godoc
 MEASURE=${MEASURE:-$HERE/measure.py}
+# No tool may start a thread pool of its own in each worker (onnxruntime,
+# BLAS): every tool gets the workers it is given.
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 mkdir -p "$R"
 for w in 1 24; do
   for t in "$@"; do

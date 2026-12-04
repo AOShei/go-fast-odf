@@ -16,19 +16,19 @@ Each tool reads every file in one long-lived process, the way a pipeline does, w
 
 | Tool | Wall | Against go-fast-odf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| **go-fast-odf** | 1.70 s |  | 1.9 s | 43 MB | 0 | 0.34 ms | 1.93 ms | 5.41 ms | 33 ms |
-| Kreuzberg (Rust core, Python) | 2.33 s | 1.37 times | 2.3 s | 103 MB | 1 | 0.40 ms | 2.84 ms | 9.05 ms | 63 ms |
-| odfpy (Python) | 52.49 s | 30.93 times | 52.3 s | 250 MB | 19 | 8.41 ms | 79.32 ms | 230.19 ms | 1360 ms |
-| pandoc (a process a file) | 229.07 s | 134.98 times | 215.5 s | 763 MB | 15 | 74.81 ms | 147.04 ms | 376.34 ms | 4879 ms |
+| **go-fast-odf** | 1.79 s |  | 2.0 s | 42 MB | 0 | 0.34 ms | 1.79 ms | 5.06 ms | 32 ms |
+| Kreuzberg (Rust core, Python) | 2.32 s | 1.29 times | 2.3 s | 96 MB | 1 | 0.40 ms | 2.85 ms | 8.99 ms | 62 ms |
+| odfpy (Python) | 47.93 s | 26.76 times | 47.8 s | 249 MB | 19 | 8.08 ms | 68.30 ms | 208.31 ms | 1215 ms |
+| pandoc (a process a file) | 221.90 s | 123.87 times | 208.7 s | 766 MB | 15 | 72.60 ms | 143.69 ms | 374.77 ms | 4864 ms |
 
 ### 24 workers
 
 | Tool | Wall | Against go-fast-odf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| **go-fast-odf** | 0.24 s |  | 3.8 s | 175 MB | 0 | 0.78 ms | 5.78 ms | 12.76 ms | 56 ms |
-| Kreuzberg (Rust core, Python) | 0.37 s | 1.52 times | 5.6 s | 1,373 MB | 1 | 0.72 ms | 6.44 ms | 20.07 ms | 66 ms |
-| odfpy (Python) | 6.13 s | 25.19 times | 91.2 s | 2,150 MB | 19 | 13.72 ms | 174.75 ms | 397.38 ms | 1394 ms |
-| pandoc (a process a file) | 28.10 s | 115.55 times | 492.5 s | 5,225 MB | 15 | 160.96 ms | 437.75 ms | 1147.81 ms | 8083 ms |
+| **go-fast-odf** | 0.25 s |  | 3.6 s | 162 MB | 0 | 0.76 ms | 6.18 ms | 15.00 ms | 56 ms |
+| Kreuzberg (Rust core, Python) | 0.36 s | 1.39 times | 5.5 s | 1,339 MB | 1 | 0.71 ms | 6.65 ms | 19.75 ms | 74 ms |
+| odfpy (Python) | 5.81 s | 22.82 times | 92.0 s | 2,138 MB | 19 | 13.90 ms | 181.47 ms | 417.74 ms | 1505 ms |
+| pandoc (a process a file) | 28.36 s | 111.40 times | 490.3 s | 5,527 MB | 15 | 160.97 ms | 442.15 ms | 1194.52 ms | 7918 ms |
 
 ### go-fast-odf and `GOGC`
 
@@ -36,9 +36,9 @@ Go's garbage collector can be given more memory for less work with `GOGC` in the
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 1.70 s | 39 MB | 0.26 s | 177 MB |
-| 200 | 1.63 s | 40 MB | 0.23 s | 273 MB |
-| 400 | 1.56 s | 91 MB | 0.20 s | 473 MB |
+| 100 (default) | 1.77 s | 46 MB | 0.26 s | 180 MB |
+| 200 | 1.58 s | 48 MB | 0.22 s | 382 MB |
+| 400 | 1.50 s | 85 MB | 0.22 s | 520 MB |
 
 ### Accuracy
 
@@ -46,7 +46,7 @@ Against LibreOffice's own export (text) of 285 files chosen at random (`referenc
 
 | Tool | F1 | Precision | Recall |
 |---|---|---|---|
-| **go-fast-odf** | 0.983 | 0.977 | 0.993 |
+| **go-fast-odf** | 0.983 | 0.978 | 0.993 |
 | pandoc (a process a file) | 0.973 | 0.993 | 0.959 |
 | odfpy (Python) | 0.961 | 0.958 | 0.973 |
 | Kreuzberg (Rust core, Python) | 0.717 | 0.931 | 0.632 |
@@ -59,21 +59,21 @@ Against LibreOffice's own export (text) of 285 files chosen at random (`referenc
 
 | Tool | Wall | Against go-fast-odf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| calamine (Rust crate) | 3.39 s | 0.68 times | 3.4 s | 1,113 MB | 11 | 0.23 ms | 7.27 ms | 48.26 ms | 371 ms |
-| **go-fast-odf** | 4.99 s |  | 5.7 s | 197 MB | 0 | 0.46 ms | 10.07 ms | 75.00 ms | 509 ms |
-| Kreuzberg (Rust core, Python) | 12.25 s | 2.46 times | 12.1 s | 1,526 MB | 11 | 0.52 ms | 25.43 ms | 178.35 ms | 1542 ms |
-| odfpy (Python) | 289.59 s | 58.07 times | 288.4 s | 3,657 MB | 1 | 12.70 ms | 567.04 ms | 5758.75 ms | 33158 ms |
-| pandas `read_excel` (odf engine) | 313.00 s | 62.77 times | 312.9 s | 3,713 MB | 6 | 14.33 ms | 653.26 ms | 5456.61 ms | 36193 ms |
+| calamine (Rust crate) | 3.46 s | 0.68 times | 3.4 s | 1,112 MB | 11 | 0.22 ms | 7.71 ms | 48.29 ms | 362 ms |
+| **go-fast-odf** | 5.10 s |  | 5.8 s | 231 MB | 0 | 0.46 ms | 9.94 ms | 70.63 ms | 545 ms |
+| Kreuzberg (Rust core, Python) | 12.33 s | 2.42 times | 12.3 s | 1,526 MB | 11 | 0.51 ms | 25.55 ms | 179.56 ms | 1594 ms |
+| odfpy (Python) | 283.96 s | 55.72 times | 283.0 s | 3,680 MB | 1 | 12.54 ms | 535.50 ms | 5738.82 ms | 32896 ms |
+| pandas `read_excel` (odf engine) | 310.63 s | 60.95 times | 309.8 s | 3,717 MB | 6 | 14.19 ms | 653.72 ms | 5381.76 ms | 36211 ms |
 
 ### 24 workers
 
 | Tool | Wall | Against go-fast-odf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| calamine (Rust crate) | 0.61 s | 0.70 times | 5.6 s | 1,618 MB | 11 | 0.40 ms | 14.39 ms | 84.25 ms | 469 ms |
-| **go-fast-odf** | 0.86 s |  | 8.7 s | 392 MB | 0 | 0.90 ms | 20.10 ms | 114.44 ms | 637 ms |
-| Kreuzberg (Rust core, Python) | 2.48 s | 2.87 times | 19.6 s | 3,788 MB | 11 | 0.87 ms | 43.42 ms | 277.87 ms | 1867 ms |
-| pandas `read_excel` (odf engine) | 48.29 s | 55.99 times | 412.3 s | 11,631 MB | 6 | 22.46 ms | 960.12 ms | 6875.05 ms | 41318 ms |
-| odfpy (Python) | 50.95 s | 59.08 times | 367.5 s | 10,596 MB | 1 | 18.42 ms | 932.44 ms | 7023.14 ms | 35276 ms |
+| calamine (Rust crate) | 0.63 s | 0.70 times | 5.7 s | 1,678 MB | 11 | 0.40 ms | 16.11 ms | 89.64 ms | 493 ms |
+| **go-fast-odf** | 0.89 s |  | 8.9 s | 444 MB | 0 | 0.93 ms | 21.68 ms | 113.99 ms | 657 ms |
+| Kreuzberg (Rust core, Python) | 2.44 s | 2.73 times | 19.9 s | 3,832 MB | 11 | 0.94 ms | 45.27 ms | 316.02 ms | 1831 ms |
+| pandas `read_excel` (odf engine) | 47.43 s | 53.04 times | 410.8 s | 11,752 MB | 6 | 23.18 ms | 975.41 ms | 6871.09 ms | 40684 ms |
+| odfpy (Python) | 51.46 s | 57.55 times | 370.6 s | 10,846 MB | 1 | 19.46 ms | 895.21 ms | 6876.05 ms | 35785 ms |
 
 ### go-fast-odf and `GOGC`
 
@@ -81,9 +81,9 @@ Go's garbage collector can be given more memory for less work with `GOGC` in the
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 4.94 s | 242 MB | 0.87 s | 438 MB |
-| 200 | 4.79 s | 239 MB | 0.80 s | 569 MB |
-| 400 | 4.68 s | 466 MB | 0.77 s | 871 MB |
+| 100 (default) | 4.74 s | 198 MB | 0.83 s | 388 MB |
+| 200 | 4.63 s | 246 MB | 0.76 s | 547 MB |
+| 400 | 4.49 s | 457 MB | 0.77 s | 1,123 MB |
 
 ### Accuracy
 
@@ -96,7 +96,7 @@ Against LibreOffice's own export (CSV of every sheet) of 296 files chosen at ran
 | calamine (Rust crate) | 0.976 | 0.976 | 0.979 | 0.871 | 0.893 | 0.861 |
 | pandas `read_excel` (odf engine) | 0.975 | 0.969 | 0.985 | 0.871 | 0.887 | 0.867 |
 | Kreuzberg (Rust core, Python) | 0.971 | 0.968 | 0.979 | 0.867 | 0.884 | 0.861 |
-| **go-fast-odf** | 0.881 | 0.864 | 0.912 | 0.986 | 0.981 | 0.996 |
+| **go-fast-odf** | 0.880 | 0.863 | 0.912 | 0.986 | 0.980 | 0.996 |
 | odfpy (Python) | 0.869 | 0.851 | 0.900 | 0.977 | 0.971 | 0.988 |
 
 ## ODP
@@ -107,15 +107,15 @@ Against LibreOffice's own export (CSV of every sheet) of 296 files chosen at ran
 
 | Tool | Wall | Against go-fast-odf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| **go-fast-odf** | 0.22 s |  | 0.2 s | 27 MB | 0 | 1.55 ms | 12.73 ms | 17.38 ms | 21 ms |
-| odfpy (Python) | 5.43 s | 24.23 times | 5.4 s | 202 MB | 2 | 39.81 ms | 336.36 ms | 469.96 ms | 603 ms |
+| **go-fast-odf** | 0.21 s |  | 0.2 s | 31 MB | 0 | 1.63 ms | 12.27 ms | 15.59 ms | 18 ms |
+| odfpy (Python) | 5.51 s | 25.95 times | 5.5 s | 206 MB | 2 | 41.29 ms | 335.47 ms | 481.77 ms | 612 ms |
 
 ### 24 workers
 
 | Tool | Wall | Against go-fast-odf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| **go-fast-odf** | 0.04 s |  | 0.4 s | 119 MB | 0 | 4.79 ms | 24.37 ms | 25.83 ms | 29 ms |
-| odfpy (Python) | 0.84 s | 20.63 times | 7.6 s | 1,486 MB | 2 | 57.78 ms | 413.57 ms | 594.85 ms | 694 ms |
+| **go-fast-odf** | 0.04 s |  | 0.4 s | 131 MB | 0 | 4.64 ms | 19.63 ms | 25.06 ms | 27 ms |
+| odfpy (Python) | 0.86 s | 22.13 times | 7.6 s | 1,571 MB | 2 | 56.95 ms | 392.26 ms | 637.30 ms | 695 ms |
 
 Kreuzberg does not read ODP; no tool used here besides odfpy does.
 
@@ -125,7 +125,7 @@ Go's garbage collector can be given more memory for less work with `GOGC` in the
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 0.22 s | 25 MB | 0.04 s | 95 MB |
-| 200 | 0.19 s | 34 MB | 0.04 s | 157 MB |
-| 400 | 0.20 s | 50 MB | 0.04 s | 135 MB |
+| 100 (default) | 0.20 s | 31 MB | 0.04 s | 133 MB |
+| 200 | 0.19 s | 40 MB | 0.03 s | 149 MB |
+| 400 | 0.19 s | 56 MB | 0.04 s | 153 MB |
 
