@@ -3,6 +3,10 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.10.1
+
+- **Places in the Markdown and text output** (`-loc-markers`, go-fast-core v0.4.2; the source-traceability audit's fix 4): a line before each block that has a place, its part and its location as the JSON gives it (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text), so that a chunk of the rendered text keeps its citation. Off by default. Pins go-fast-core v0.4.2; output otherwise unchanged.
+
 ## v0.10.0
 
 - **Every embedded document says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the part its frame is in (the text body, a slide, a sheet; none on a master page, which every slide shares) and the frame's place (`draw:frame`'s bytes in its stream, or in a flat file). **The frame's replacement picture names its document** (`Attrs["child"]`). Pins go-fast-core v0.4.1.
