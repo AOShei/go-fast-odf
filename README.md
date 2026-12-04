@@ -10,7 +10,7 @@ if err != nil { ... }
 fmt.Println(doc.Markdown())
 ```
 
-**Status: v0.10.1 (2026-12-04), on go-fast-core v0.4.2 (schema 0.4).** Text documents (`.odt`, with the template `.ott`, master documents `.odm` and `.otm`, and web pages `.oth`), spreadsheets (`.ods`, `.ots`), presentations (`.odp`, `.otp`), drawings (`.odg`, `.otg`), and the flat XML variants (`.fodt`, `.fods`, `.fodp`, `.fodg`) are read. Password-protected packages are decrypted (AES-CBC with PBKDF2; ODF 1.4's AES-GCM with Argon2id; Blowfish CFB of ODF 1.0 and 1.1). Charts, formulas, images and databases as documents in their own right, and the OpenOffice.org 1 formats, give `ErrUnsupported`.
+**Status: v0.10.2 (2026-12-04), on go-fast-core v0.4.5 (schema 0.4).** Text documents (`.odt`, with the template `.ott`, master documents `.odm` and `.otm`, and web pages `.oth`), spreadsheets (`.ods`, `.ots`), presentations (`.odp`, `.otp`), drawings (`.odg`, `.otg`), and the flat XML variants (`.fodt`, `.fods`, `.fodp`, `.fodg`) are read. Password-protected packages are decrypted (AES-CBC with PBKDF2; ODF 1.4's AES-GCM with Argon2id; Blowfish CFB of ODF 1.0 and 1.1). Charts, formulas, images and databases as documents in their own right, and the OpenOffice.org 1 formats, give `ErrUnsupported`.
 
 **Speed and memory.** Against the Python and Rust tools in use, on files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. Each file read from disk as a pipeline does (wall time, peak memory; measured with v0.10.1 on 2026-12-04):
 
@@ -37,11 +37,12 @@ The format is decided from the file (a package's `mimetype` member or manifest r
 ```
 gofastodf [flags] file-or-directory...
   -format json|markdown|text   -parts 2-5   -images meta|data|none   -password P
-  -spans  -cells  -furniture  -stored[=kinds]  -part-markers  -children  -exclude-display[=reasons]
+  -spans  -cells  -furniture  -stored[=kinds]  -part-markers  -loc-markers  -children[=separate]
+  -exclude-display[=reasons]
   -max-cells N  -max-decoded-bytes N  -max-text-bytes N  -o file  -quiet  -version
 ```
 
-A directory stands for the files in it and below it whose names end in `.odt`, `.ott`, `.odm`, `.ods`, `.ots`, `.odp`, `.otp`, `.odg`, `.otg`, `.fodt`, `.fods`, `.fodp` or `.fodg` (in any case), LibreOffice's `.~lock.` files left out; other files in it are not read, `.otm` and `.oth` among them. A file named on the command line is read whatever its name. With one input the JSON is indented; with several, each document is one line.
+A directory stands for the files in it and below it whose names end in `.odt`, `.ott`, `.odm`, `.ods`, `.ots`, `.odp`, `.otp`, `.odg`, `.otg`, `.fodt`, `.fods`, `.fodp` or `.fodg` (in any case), LibreOffice's `.~lock.` files left out; other files in it are not read, `.otm` and `.oth` among them. A file named on the command line is read whatever its name. With one input the JSON is indented (unless `-children=separate` makes more than one document of it); with several, each document is one line.
 
 Documents go to standard output; warnings of severity error go to standard error; the exit status is 1 if any input could not be read, 2 for a usage error. `-password` is also tried on embedded documents. `-version` prints the module version the command was built from.
 
@@ -54,7 +55,8 @@ The render flags are the series' shared ones (go-fast-core's README, "Commands")
 | `-furniture` | include running headers and footers |
 | `-stored[=kinds]` | in Markdown and text, include stored data (data the file keeps but shows nowhere): all of it, or with =kinds only those kinds (such as field_code, document_variable, defined_name). Alone, `=true` or `=all` mean every kind; `=false` or `=` none; kinds are separated by `,` or `+`; an unknown kind is an error listing the kinds (exit status 2) |
 | `-part-markers` | put a line before each part saying which part it is |
-| `-children` (default true) | include embedded documents, each after a line naming it (`[child 1: Object 1]`); `-children=false` leaves them out |
+| `-loc-markers` | put a line before each block saying where it is in the source (its part, then cell range, box, byte offset and length, anchor, as the JSON's `loc` gives them), so that a chunk keeps its citation |
+| `-children` (default true) | include embedded documents, each after a line naming it (`[child 1: Object 1]`); `-children=false` leaves them out; `-children=separate` writes each, at any depth and in every format (JSON too), as a document of its own after its parent, its `source.origin` saying where it stands (with one input, the JSON is then one line per document) |
 | `-exclude-display[=reasons]` | leave out what the file declares not displayed: all of it (`-exclude-display`, `=true`, `=all`), or only those reasons (`=hidden`, `=no_ink`, `=hidden,no_ink`; comma or `+`); `=false` or `=` is off; any other value, `unknown` included, is an error |
 
 ## How a text document maps
@@ -230,4 +232,4 @@ Charts (`.odc`), formulas (`.odf`), images (`.odi`) and databases (`.odb`) as do
 
 ## Provenance
 
-XML is read with go-fast-core's `xmlscan`, strings are cleaned with its `clean`, and display reasons are placed with its `hidden`; this library's copies of them, from go-fast-ooxml (same author and licence), were merged into go-fast-core (see `NOTICE`). Paragraph text is built by go-fast-core's `blocktext`. Zip recovery is go-fast-core's `ziprecover`.
+XML is read with go-fast-core's `xmlscan`, strings are cleaned with its `clean`, and display reasons are placed by its `blocktext`; this library's copies of `xmlscan`, `clean` and the former `hidden` package, from go-fast-ooxml (same author and licence), were merged into go-fast-core (see `NOTICE`). Paragraph text is built by go-fast-core's `blocktext`. Zip recovery is go-fast-core's `ziprecover`.

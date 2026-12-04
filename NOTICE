@@ -1,9 +1,10 @@
 go-fast-odf
 Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
 
-XML is read with go-fast-core's xmlscan, and strings cleaned and the
-display of text placed with its clean and hidden packages; this library's
-copies of them (from go-fast-ooxml) were merged into go-fast-core.
+XML is read with go-fast-core's xmlscan, strings cleaned with its clean
+package and the display of text placed by its blocktext package; this
+library's copies of xmlscan, clean and hidden (from go-fast-ooxml) were
+merged into go-fast-core.
 
 Argon2id and BLAKE2b (internal/argon2) are written from RFC 9106 and
 RFC 7693, and Blowfish (internal/blowfish) from Schneier's description.
