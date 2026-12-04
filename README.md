@@ -12,19 +12,16 @@ fmt.Println(doc.Markdown())
 
 **Status: v0.10.1 (2026-12-04), on go-fast-core v0.4.2 (schema 0.4).** Text documents (`.odt`, with the template `.ott`, master documents `.odm` and `.otm`, and web pages `.oth`), spreadsheets (`.ods`, `.ots`), presentations (`.odp`, `.otp`), drawings (`.odg`, `.otg`), and the flat XML variants (`.fodt`, `.fods`, `.fodp`, `.fodg`) are read. Password-protected packages are decrypted (AES-CBC with PBKDF2; ODF 1.4's AES-GCM with Argon2id; Blowfish CFB of ODF 1.0 and 1.1). Charts, formulas, images and databases as documents in their own right, and the OpenOffice.org 1 formats, give `ErrUnsupported`.
 
-**Speed and memory.** Against the Python and Rust tools in use, on files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. Each file read from disk as a pipeline does (wall time, peak memory):
+**Speed and memory.** Against the Python and Rust tools in use, on files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. Each file read from disk as a pipeline does (wall time, peak memory; measured with v0.10.1 on 2026-12-04):
 
 | Files | `GOGC` | One worker | 24 workers |
 |---|---|---|---|
-| 2,457 ODT (197 MB) | 100 (default) | 1.70 s, 39 MB | 0.26 s, 177 MB |
-| | 200 | 1.63 s, 40 MB | 0.23 s, 273 MB |
-| | 400 | 1.56 s, 91 MB | 0.20 s, 473 MB |
-| 1,265 ODS (87 MB) | 100 (default) | 4.94 s, 242 MB | 0.87 s, 438 MB |
-| | 200 | 4.79 s, 239 MB | 0.80 s, 569 MB |
-| | 400 | 4.68 s, 466 MB | 0.77 s, 871 MB |
-| 61 ODP (61 MB) | 100 (default) | 0.22 s, 25 MB | 0.04 s, 95 MB |
-| | 200 | 0.19 s, 34 MB | 0.04 s, 157 MB |
-| | 400 | 0.20 s, 50 MB | 0.04 s, 135 MB |
+| 2,457 ODT (197 MB) | 100 (default) | 1.77 s, 46 MB | 0.26 s, 180 MB |
+| | 200 | 1.58 s, 48 MB | 0.22 s, 382 MB |
+| | 400 | 1.50 s, 85 MB | 0.22 s, 520 MB |
+| 1,265 ODS (87 MB) | 100 (default) | 4.74 s, 198 MB | 0.83 s, 388 MB |
+| | 200 | 4.63 s, 246 MB | 0.76 s, 547 MB |
+| | 400 | 4.49 s, 457 MB | 0.77 s, 1,123 MB |
 
 ## API
 
