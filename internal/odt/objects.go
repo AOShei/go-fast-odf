@@ -747,7 +747,7 @@ func (r *reader) readForms() {
 	}
 }
 
-// controlText is what a control holds: its label and its value.
+// text is what a control holds: its label and its value.
 func (c *control) text() string {
 	switch {
 	case c.label != "" && c.value != "":
