@@ -9,12 +9,12 @@ The tables are in [`comparison.md`](comparison.md). This file says what they sho
 
 ## What the comparison shows
 
-The inputs are ODT, ODS and ODP files found in Common Crawl and kept as served. Every tool measured again on 2026-12-04, go-fast-odf at v0.10.1 (go-fast-core v0.4.2); against v0.2.2 (2026-11-24), go-fast-odf is within 2 to 5% in time, gives the same accuracy, and since then gives every block its place and every embedded document its frame.
+The inputs are ODT, ODS and ODP files found in Common Crawl and kept as served. Every tool measured again on 2026-12-05, go-fast-odf at v0.10.2 (go-fast-core v0.4.5). Against v0.10.1, measured on 2026-12-04, go-fast-odf takes 0 to 6% less time and gives the same accuracy. Since v0.2.2 (2026-11-24) it gives every block its place and every embedded document its frame.
 
 **ODT** (2,457 files, 197 MB)
-- **Speed.** go-fast-odf takes 1.79 s with one worker and 0.25 s with 24.
-  - Kreuzberg takes 2.32 s and 0.36 s, 1.3 and 1.4 times as long.
-  - odfpy is 27 times slower and pandoc (one process per file) 124 times.
+- **Speed.** go-fast-odf takes 1.76 s with one worker and 0.24 s with 24.
+  - Kreuzberg takes 2.32 s and 0.38 s, 1.3 and 1.6 times as long.
+  - odfpy is 27 times slower and pandoc (one process per file) 128 times.
 - **Accuracy.** Against LibreOffice's text export of 285 files, go-fast-odf has the highest F1:
 
   | Tool | F1 |
@@ -25,18 +25,18 @@ The inputs are ODT, ODS and ODP files found in Common Crawl and kept as served. 
   | Kreuzberg | 0.717 |
 
   Kreuzberg's recall is 0.632: it leaves out much of the text the reference holds.
-- **Memory.** go-fast-odf peaks at 42 MB with one worker and 162 MB with 24. With 24 workers, Kreuzberg peaks at 1.3 GB, odfpy at 2.1 GB and pandoc at 5.5 GB.
+- **Memory.** go-fast-odf peaks at 34 MB with one worker and 188 MB with 24. With 24 workers, Kreuzberg peaks at 1.4 GB, odfpy at 2.2 GB and pandoc at 5.4 GB.
 - **Failures.** go-fast-odf failed on none. Kreuzberg failed on 1, pandoc on 15 and odfpy on 19.
 
 **ODS** (1,265 files, 87 MB)
-- **Speed.** go-fast-odf takes 5.10 s with one worker and 0.89 s with 24.
-  - The `calamine` crate is faster: 3.46 s and 0.63 s. In this harness it reads the cells' values only.
+- **Speed.** go-fast-odf takes 4.80 s with one worker and 0.87 s with 24.
+  - The `calamine` crate is faster: 3.35 s and 0.59 s. In this harness it reads the cells' values only.
   - go-fast-odf also gives each table's merged cells and its hidden rows and columns, and the notes, each at its cell's address.
-  - Kreuzberg is 2.4 and 2.7 times slower than go-fast-odf, odfpy and pandas 53 to 61 times.
-- **Memory.** With 24 workers, go-fast-odf peaks at 444 MB. The others peak at:
+  - Kreuzberg is 2.6 and 2.7 times slower than go-fast-odf, odfpy and pandas 54 to 65 times.
+- **Memory.** With 24 workers, go-fast-odf peaks at 427 MB. The others peak at:
   - calamine: 1.7 GB;
-  - Kreuzberg: 3.8 GB;
-  - odfpy and pandas: 10.8 and 11.8 GB.
+  - Kreuzberg: 4.0 GB;
+  - odfpy and pandas: 10.8 and 12.0 GB.
 - **Failures.** go-fast-odf failed on none. calamine and Kreuzberg failed on 11, pandas on 6 and odfpy on 1.
 - **Accuracy depends on which text of a cell counts.** A cell holds its value (42956178) and, beside it, the text it displays (42,956,178).
   - go-fast-odf and odfpy give the displayed text; calamine, pandas and Kreuzberg give the value.
@@ -46,7 +46,7 @@ The inputs are ODT, ODS and ODP files found in Common Crawl and kept as served. 
 - **Earlier version.** Before #18, ODS took 8.52 s and 2.00 s. Its allocation (11.3 GB for the batch) kept the 24 workers waiting on the garbage collector.
 
 **ODP** (61 files, 61 MB)
-- go-fast-odf takes 0.21 s and 0.04 s; odfpy takes 5.51 s and 0.86 s and fails on 2 files.
+- go-fast-odf takes 0.20 s and 0.04 s; odfpy takes 5.46 s and 0.81 s and fails on 2 files.
 - Kreuzberg does not read ODP.
 
 ## `GOGC`
@@ -55,15 +55,15 @@ Go's garbage collector can be given more memory for less work, with `GOGC` in th
 
 | Set | `GOGC` | One worker | 24 workers |
 |---|---|---|---|
-| ODT | 100 (default) | 1.77 s (46 MB) | 0.26 s (180 MB) |
-| ODT | 200 | 1.58 s (48 MB) | 0.22 s (382 MB) |
-| ODT | 400 | 1.50 s (85 MB) | 0.22 s (520 MB) |
-| ODS | 100 (default) | 4.74 s (198 MB) | 0.83 s (388 MB) |
-| ODS | 200 | 4.63 s (246 MB) | 0.76 s (547 MB) |
-| ODS | 400 | 4.49 s (457 MB) | 0.77 s (1,123 MB) |
-| ODP | 100 (default) | 0.20 s (31 MB) | 0.04 s (133 MB) |
-| ODP | 200 | 0.19 s (40 MB) | 0.03 s (149 MB) |
-| ODP | 400 | 0.19 s (56 MB) | 0.04 s (153 MB) |
+| ODT | 100 (default) | 1.67 s (40 MB) | 0.25 s (156 MB) |
+| ODT | 200 | 1.57 s (54 MB) | 0.21 s (350 MB) |
+| ODT | 400 | 1.52 s (67 MB) | 0.19 s (453 MB) |
+| ODS | 100 (default) | 4.79 s (230 MB) | 0.88 s (437 MB) |
+| ODS | 200 | 4.55 s (340 MB) | 0.78 s (629 MB) |
+| ODS | 400 | 4.44 s (281 MB) | 0.75 s (928 MB) |
+| ODP | 100 (default) | 0.21 s (30 MB) | 0.04 s (115 MB) |
+| ODP | 200 | 0.20 s (39 MB) | 0.04 s (151 MB) |
+| ODP | 400 | 0.19 s (52 MB) | 0.04 s (163 MB) |
 
 ## How it is measured
 
