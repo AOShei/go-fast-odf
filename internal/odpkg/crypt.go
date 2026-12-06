@@ -286,9 +286,7 @@ func (p *Package) decrypt(name string, ct []byte) ([]byte, error) {
 		}
 		// LibreOffice writes the nonce again before the ciphertext, as
 		// XML Encryption 1.1 does (section 5.2.4); the tag follows it.
-		if bytes.HasPrefix(ct, c.iv) {
-			ct = ct[len(c.iv):]
-		}
+		ct = bytes.TrimPrefix(ct, c.iv)
 		if len(ct) < aead.Overhead() {
 			return nil, fmt.Errorf("%w: %s: encrypted data of %d bytes is shorter than its tag", ErrDamaged, clean.Label(name), len(ct))
 		}

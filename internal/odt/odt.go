@@ -114,7 +114,6 @@ type reader struct {
 	removed  int
 	clamped  int
 	tracked  bool
-	failed   error
 
 	maxCells int64
 	cells    int64
