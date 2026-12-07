@@ -13,6 +13,7 @@ Memory held in proportion to the limits, as go-fast-core's `limittest` asks of e
 - **`text:s` costs no allocation of its own**: the spaces were copied out of a shared run of 64 KiB on every `text:s`. Counted spaces (4 GiB of spaces in 1.6 MiB of XML), peak at 4 and 16 MiB: 12.5 and 36.6 MiB before, 8.6 and 20.7 MiB now. `TestAmplification/counted_spaces`.
 - A sub-document packed again to be handed on, and the package an encrypted package holds, were already bounded by and charged to `MaxDecodedBytes` (each byte inflated is charged as it is read); under the text limit alone they were bounded only by its 2 GiB default (3584 and 2629 MiB held). With both limits set: 8.0 and 32.5 MiB, and 28.9 and 53.9 MiB. `TestAmplification/nested_sub-documents`, `encrypted_package`.
 - `BenchmarkExtract`: one allocation fewer a document (two for the presentation), time within the machine's noise.
+- Pins go-fast-core v0.4.9, for `limittest` (tests only).
 
 ## v0.10.2
 
