@@ -619,36 +619,42 @@ func SetMaxInlineForTest(n int) (restore func()) {
 	return func() { maxInline = old }
 }
 
-// binaryData reads office:binary-data (base64) and decodes it. Its size
-// is charged to the decompression budget; a picture over maxInline, or
-// one the budget cannot hold, is skipped and nil returned.
+// binaryData reads office:binary-data (base64) and decodes it. What it
+// holds of it is charged to the decompression budget as it is read; a
+// picture over maxInline, or one the budget cannot hold, is skipped and
+// nil returned.
 func (r *reader) binaryData() []byte {
 	s := &r.s
 	var enc []byte
-	over := false
+	over, spent := false, false
 	depth := s.Depth()
 	for {
 		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			break
 		}
-		if k == xmlscan.Text && !over {
+		if k == xmlscan.Text && !over && !spent {
+			held := len(enc)
 			for _, c := range s.Text() {
 				if c != ' ' && c != '\n' && c != '\r' && c != '\t' {
 					enc = append(enc, c)
 				}
 			}
+			if !r.pkg.Charge(int64(len(enc) - held)) {
+				spent, enc = true, nil
+				continue
+			}
 			over = len(enc) > maxInline
 		}
+	}
+	if spent {
+		r.lost(capPictures, 1)
+		return nil
 	}
 	if over || len(enc) == 0 {
 		if over {
 			r.lost(capInline, 1)
 		}
-		return nil
-	}
-	if !r.pkg.Charge(int64(len(enc))) {
-		r.lost(capPictures, 1)
 		return nil
 	}
 	raw := bytes.TrimRight(enc, "=")

@@ -286,7 +286,13 @@ func (r *reader) child(name, mime string, read func() ([]byte, error)) bool {
 	if err != nil {
 		d := gofastcore.New("")
 		d.Source = gofastcore.Source{Name: name, MIME: mime}
-		d.Warn(gofastcore.SeverityWarning, gofastcore.WarnChildFailed, clean.Label("the embedded file could not be read: "+err.Error()))
+		if errors.Is(err, odpkg.ErrBudget) {
+			// Not a damaged file: the limit was reached while it was read
+			// (an OLE object's member, a sub-document's members).
+			d.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the embedded file was not read"))
+		} else {
+			d.Warn(gofastcore.SeverityWarning, gofastcore.WarnChildFailed, clean.Label("the embedded file could not be read: "+err.Error()))
+		}
 		r.children = append(r.children, d)
 		return false
 	}

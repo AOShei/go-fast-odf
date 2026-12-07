@@ -109,6 +109,9 @@ func (r *reader) spreadsheet(serr error) []gofastcore.Part {
 		}
 		switch {
 		case s.Space() == ns.Table && string(s.Local()) == "table":
+			if !r.newPart() {
+				break
+			}
 			n := len(parts) + 1
 			if !r.opts.Parts.Contains(n) {
 				s.Skip()

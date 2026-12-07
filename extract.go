@@ -384,20 +384,24 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(refs.Total(), refs.Detail()))
 	}
 
-	// The parts Options.Parts selects; the stored part comes only with
-	// the whole document.
+	// The parts Options.Parts selects, kept in place rather than copied
+	// (a file can have a great many); the stored part comes only with the
+	// whole document.
 	whole := o.Parts == (gofastcore.PartRange{})
+	all := len(res.Parts)
+	doc.Parts = res.Parts[:0]
 	for _, p := range res.Parts {
 		if o.Parts.Contains(p.Number) {
 			doc.Parts = append(doc.Parts, p)
 		}
 	}
+	clear(res.Parts[len(doc.Parts):])
 	doc.Children = res.Children
 	if whole && res.Stored != nil {
 		doc.Parts = append(doc.Parts, *res.Stored)
 	}
 	if len(doc.Parts) == 0 {
-		return nil, fmt.Errorf("gofastodf: the document has %d parts, numbered from 1: %w", len(res.Parts), gofastcore.ErrNoPartsSelected)
+		return nil, fmt.Errorf("gofastodf: the document has %d parts, numbered from 1: %w", all, gofastcore.ErrNoPartsSelected)
 	}
 	if limit := o.Limits.MaxParts; limit > 0 && len(doc.Parts) > limit {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("%d parts were asked for; the first %d are given", len(doc.Parts), limit))

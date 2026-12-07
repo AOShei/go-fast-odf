@@ -142,6 +142,9 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 				s.Skip()
 				continue
 			}
+			if !r.newPart() {
+				break
+			}
 			n := len(parts) + 1
 			if !r.opts.Parts.Contains(n) {
 				s.Skip()

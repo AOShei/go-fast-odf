@@ -1,6 +1,7 @@
 package odt
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
@@ -16,9 +17,10 @@ import (
 // maxSpaces bounds what one text:s may ask for.
 const maxSpaces = 1 << 16
 
-// spaceRun is sliced for the spaces of text:s, so that a text:s with no
-// room left costs no allocation.
-var spaceRun = strings.Repeat(" ", maxSpaces)
+// spaceRun is sliced for the spaces of text:s, so that a text:s costs no
+// allocation of its own: blocktext copies what it keeps, and never writes
+// into what it is given.
+var spaceRun = bytes.Repeat([]byte{' '}, maxSpaces)
 
 // reasons gives what the file declares about the display of text with
 // the given formatting: text:display="none" (hidden), a definite colour
@@ -231,7 +233,9 @@ func (r *reader) inlineText(p *para, ru run, local []byte) {
 			n = min(v, maxSpaces)
 			r.lost(capSpaces, int64(v-n))
 		}
-		r.literal(p, &ru, spaceRun[:n])
+		if r.room(p, n) {
+			r.add(p, &ru, spaceRun[:n], blocktext.Keep)
+		}
 		s.Skip()
 	case "tab":
 		r.literal(p, &ru, "\t")

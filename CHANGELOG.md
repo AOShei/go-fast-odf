@@ -3,6 +3,17 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.10.3
+
+Memory held in proportion to the limits, as go-fast-core's `limittest` asks of every library: a small file that stands for far more must cost memory in proportion to `MaxDecodedBytes` and `MaxTextBytes`, not to what it stands for. `TestAmplification` (new) reads 20 such files under limits of 4 and 16 MiB; a case about the text limit sets the decompression limit to the same, the documented bound on what is held decompressed. Output unchanged over the 192 dev ODF files (JSON, by default and with `-images data -spans -parts 1-2`).
+
+- **Every slide, page and sheet is charged to the decompression budget as it is made.** A part cost some 1 KiB of memory however little it held, and nothing charged it: an empty `<draw:page/>` (12 bytes) or `<table:table/>` held about a hundred times the decompressed bytes it took, and the parts were then copied once more into the document. Each is now charged `BlockCost` to `MaxDecodedBytes` before it is made, and one that does not fit stops the reading there with `limit.exceeded` (the decode limit's message, on the last part); the parts are kept in place, not copied. Empty slides (standing for 1600 MiB), peak at 4 and 16 MiB: 355 and 1383 MiB before, 58 and 132 MiB now; empty sheets: 142 and 426 MiB before, 31 and 75 MiB now (the same under the text limit). `TestAmplification/empty_slides`, `empty_sheets`, now also under the text limit.
+- **An embedded file the decompression limit stops is listed with `limit.exceeded`**, not `child.failed` ("odpkg: decompressed size limit reached"): an OLE object's member, a sub-document's members. It is listed in `Children` as before, with the decode limit's message. `TestAmplification/OLE_object_member`; in `nested_documents` under the lower limit, the document past the deepest read.
+- **A picture held in a flat file in base64 is charged to the decompression budget as it is read**, not once all of it (up to 64 MiB) was held. Peak at 4 and 16 MiB: 22 and 64 MiB before, 12 and 42 MiB now. A picture past 64 MiB of base64 is now charged for what was read of it. `TestAmplification/base64_picture`.
+- **`text:s` costs no allocation of its own**: the spaces were copied out of a shared run of 64 KiB on every `text:s`. Counted spaces (4 GiB of spaces in 1.6 MiB of XML), peak at 4 and 16 MiB: 12.5 and 36.6 MiB before, 8.6 and 20.7 MiB now. `TestAmplification/counted_spaces`.
+- A sub-document packed again to be handed on, and the package an encrypted package holds, were already bounded by and charged to `MaxDecodedBytes` (each byte inflated is charged as it is read); under the text limit alone they were bounded only by its 2 GiB default (3584 and 2629 MiB held). With both limits set: 8.0 and 32.5 MiB, and 28.9 and 53.9 MiB. `TestAmplification/nested_sub-documents`, `encrypted_package`.
+- `BenchmarkExtract`: one allocation fewer a document (two for the presentation), time within the machine's noise.
+
 ## v0.10.2
 
 - Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.10.1 over the 192 dev files).
