@@ -405,6 +405,24 @@ func (r *reader) emit(dst *[]gofastcore.Block, b gofastcore.Block) bool {
 	return true
 }
 
+// newPart charges a part (a slide, a page, a sheet) to the decompression
+// budget, BlockCost, before it is made. A file decides how many parts
+// there are as freely as how many blocks: an empty slide is a dozen bytes
+// of XML and costs memory whatever it holds, so that a stream of empty
+// parts would hold some hundred times the decompressed bytes it took.
+// newPart reports false, and stops the reading there, when the budget has
+// run out.
+func (r *reader) newPart() bool {
+	if r.stopped {
+		return false
+	}
+	if !r.pkg.Charge(gofastcore.BlockCost) {
+		r.stop(gofastcore.DecodeLimitMessage("the document is cut off in content.xml"))
+		return false
+	}
+	return true
+}
+
 // cost is what emit charged for a block: an image's link counts as a
 // link target over text does.
 func cost(b *gofastcore.Block) int64 {
