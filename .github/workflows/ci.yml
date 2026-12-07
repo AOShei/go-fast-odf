@@ -21,8 +21,8 @@ jobs:
       # the source-hygiene tests and the fixtures depend on exact bytes.
       - name: Keep line ends as committed
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
 
@@ -70,8 +70,8 @@ jobs:
     # The series rule: the standard library and go-fast modules only.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: Only go-fast modules may be required
