@@ -9,7 +9,7 @@ The tables are in [`comparison.md`](comparison.md). This file says what they sho
 
 ## What the comparison shows
 
-The inputs are ODT, ODS and ODP files found in Common Crawl and kept as served. Every tool measured again on 2026-12-05, go-fast-odf at v0.10.2 (go-fast-core v0.4.5). Against v0.10.1, measured on 2026-12-04, go-fast-odf takes 0 to 6% less time and gives the same accuracy. Since v0.2.2 (2026-11-24) it gives every block its place and every embedded document its frame.
+The inputs are ODT, ODS and ODP files found in Common Crawl and kept as served. Every tool measured again on 2026-12-05, go-fast-odf at v0.10.2 (go-fast-core v0.4.5). `godoc` now builds v0.11.0, the first release at github.com/go-fast-docs; the figures here are those of v0.10.2. Against v0.10.1, measured on 2026-12-04, go-fast-odf takes 0 to 6% less time and gives the same accuracy. Since v0.2.2 (2026-11-24) it gives every block its place and every embedded document its frame.
 
 **ODT** (2,457 files, 197 MB)
 - **Speed.** go-fast-odf takes 1.76 s with one worker and 0.24 s with 24.
