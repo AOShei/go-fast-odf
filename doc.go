@@ -1,5 +1,5 @@
 // Package gofastodf extracts OpenDocument files into the shared document
-// model of go-fast-core (github.com/AOShei/go-fast-core). It uses the
+// model of go-fast-core (github.com/go-fast-docs/go-fast-core). It uses the
 // standard library and go-fast-core only.
 //
 // # What is read

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // removedWarnings are the codes of warnings about unshown content that

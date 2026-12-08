@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // The fixtures are built here, in code: small OpenDocument packages that

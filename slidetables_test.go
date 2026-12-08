@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // slideTable is a table as a slide holds one: a name, a header row, a

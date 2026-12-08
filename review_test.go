@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // Paragraphs nested in paragraphs (a text box in a frame anchored in a

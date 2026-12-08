@@ -3,7 +3,7 @@ package gofastodf
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // A picture is hidden by whatever hides what it is anchored in: a hidden

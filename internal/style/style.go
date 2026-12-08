@@ -16,11 +16,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-odf/internal/ns"
-	"github.com/AOShei/go-fast-odf/internal/num"
-	"github.com/AOShei/go-fast-odf/internal/odpkg"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-odf/internal/ns"
+	"github.com/go-fast-docs/go-fast-odf/internal/num"
+	"github.com/go-fast-docs/go-fast-odf/internal/odpkg"
 )
 
 // Color is a font colour as a style gives it. Only whether it is a

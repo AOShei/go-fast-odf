@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-odf/internal/odt"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-odf/internal/odt"
 )
 
 // Formulas stored without a result show nothing; one warning per sheet

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 const hidingStyles = `<style:style style:name="Hide" style:family="text"><style:text-properties text:display="none"/></style:style>` +

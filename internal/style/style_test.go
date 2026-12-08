@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-odf/internal/ns"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-odf/internal/ns"
 )
 
 // doc wraps common styles, automatic styles and anything after them in

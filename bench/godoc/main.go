@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	gofastodf "github.com/AOShei/go-fast-odf"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	gofastodf "github.com/go-fast-docs/go-fast-odf"
 )
 
 type result struct {

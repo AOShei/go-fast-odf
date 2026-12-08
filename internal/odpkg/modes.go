@@ -3,8 +3,8 @@ package odpkg
 import (
 	"fmt"
 
-	"github.com/AOShei/go-fast-odf/internal/argon2"
-	"github.com/AOShei/go-fast-odf/internal/blowfish"
+	"github.com/go-fast-docs/go-fast-odf/internal/argon2"
+	"github.com/go-fast-docs/go-fast-odf/internal/blowfish"
 )
 
 // Limits on Argon2id. Memory is in KiB, as the manifest gives it; the

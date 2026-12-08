@@ -6,7 +6,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 const mathML = `<math:math><math:semantics><math:mrow><math:msup><math:mi>a</math:mi><math:mn>2</math:mn></math:msup><math:mo>+</math:mo>` +

@@ -3,7 +3,7 @@ package gofastodf
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // A form control placed by a draw:control the file declares not displayed

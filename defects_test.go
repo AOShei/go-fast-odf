@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // TestHeaderTable: a table in a header or footer is one header or footer

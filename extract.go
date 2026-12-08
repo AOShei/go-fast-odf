@@ -9,12 +9,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-odf/internal/meta"
-	"github.com/AOShei/go-fast-odf/internal/odpkg"
-	"github.com/AOShei/go-fast-odf/internal/odt"
-	"github.com/AOShei/go-fast-odf/internal/style"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-odf/internal/meta"
+	"github.com/go-fast-docs/go-fast-odf/internal/odpkg"
+	"github.com/go-fast-docs/go-fast-odf/internal/odt"
+	"github.com/go-fast-docs/go-fast-odf/internal/style"
 )
 
 // Defaults for the limits of gofastcore.Options.Limits, used where a limit

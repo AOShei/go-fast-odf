@@ -61,7 +61,7 @@ func TestImports(t *testing.T) {
 		}
 		for _, imp := range append(append(pkg.Imports, pkg.TestImports...), pkg.XTestImports...) {
 			first := strings.Split(imp, "/")[0]
-			if strings.Contains(first, ".") && !strings.HasPrefix(imp, "github.com/AOShei/go-fast-") {
+			if strings.Contains(first, ".") && !strings.HasPrefix(imp, "github.com/go-fast-docs/go-fast-") {
 				t.Errorf("%s imports %s", p, imp)
 			}
 		}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // The files in testdata/encrypted were written by LibreOffice 26.8 with

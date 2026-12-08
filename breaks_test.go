@@ -3,7 +3,7 @@ package gofastodf
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // TestThematicBreaks: a break is emitted only where the file declares one,

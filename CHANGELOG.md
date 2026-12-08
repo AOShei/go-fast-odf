@@ -3,6 +3,12 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## v0.11.0
+
+- **The module moved to `github.com/go-fast-docs/go-fast-odf`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-odf`, from the Go module proxy.
+- Pins go-fast-core v0.5.0, the same move for core: its types now come from `github.com/go-fast-docs/go-fast-core`, which is why the minor version goes up. The documents the library returns are unchanged.
+- The command's note for an embedded file it does not read, which points to the command gofast and appears in the document's warnings, names `github.com/go-fast-docs/go-fast`.
+
 ## v0.10.3
 
 Memory held in proportion to the limits, as go-fast-core's `limittest` asks of every library: a small file that stands for far more must cost memory in proportion to `MaxDecodedBytes` and `MaxTextBytes`, not to what it stands for. `TestAmplification` (new) reads 20 such files under limits of 4 and 16 MiB; a case about the text limit sets the decompression limit to the same, the documented bound on what is held decompressed. Output unchanged over the 192 dev ODF files (JSON, by default and with `-images data -spans -parts 1-2`).
