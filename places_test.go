@@ -9,7 +9,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core"
 )
 
-// Every block of a text document has its place: the bytes of its element
+// Every block of a text document records its location: the bytes of its element
 // in content.xml (the body's Part.Path) or in styles.xml (Loc.Path, a
 // header's paragraph); a table's rows each theirs; a footnote its
 // text:note. In a flat file the places are in the file itself.
