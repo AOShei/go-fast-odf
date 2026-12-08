@@ -1,4 +1,4 @@
-github.com/go-fast-docs/go-fast-core v0.4.5 h1:0fNJa6LOznCd4IL8ddo2yT+mCfFT7nVvo56EoIQZhWE=
-github.com/go-fast-docs/go-fast-core v0.4.5/go.mod h1:Rw95D4DhLU7BIiaCP4LBgA5B2Uo6OK1ptEKDIb1P8wY=
-github.com/go-fast-docs/go-fast-odf v0.10.2 h1:eam8AJueFoFrUmQSCHADFyktZjCZOJX40SWn+GxLmhM=
-github.com/go-fast-docs/go-fast-odf v0.10.2/go.mod h1:CKFHH/R1hiZesVF9lQ2268WA4MeKPTuwrHF9uZNr1Mg=
+github.com/go-fast-docs/go-fast-core v0.5.0 h1:bfXBmQ27rHioEIfEUUzeGNPP6Ko5ceYxy5zH8TM5bck=
+github.com/go-fast-docs/go-fast-core v0.5.0/go.mod h1:bIuAa29OqLbSFuh9PaiU8M/9pT4dHixw+pvr8eYArZ0=
+github.com/go-fast-docs/go-fast-odf v0.11.0 h1:MiNRcLYqIS3oj27fpTcqz+gVnWoNULhNwrrJp6BSBdg=
+github.com/go-fast-docs/go-fast-odf v0.11.0/go.mod h1:Wlzl8JpyWxni5nDn1dRh0A6yR+UTkkK/muwJACZYr6c=
