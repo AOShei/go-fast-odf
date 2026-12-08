@@ -4,10 +4,10 @@ import (
 	"path"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-odf/internal/style"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-odf/internal/style"
 )
 
 // macros reads the macros the document holds into the stored part, as

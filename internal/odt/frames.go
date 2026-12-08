@@ -15,14 +15,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/blocktext"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/order"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-odf/internal/ns"
-	"github.com/AOShei/go-fast-odf/internal/odpkg"
-	"github.com/AOShei/go-fast-odf/internal/style"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/blocktext"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/order"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-odf/internal/ns"
+	"github.com/go-fast-docs/go-fast-odf/internal/odpkg"
+	"github.com/go-fast-docs/go-fast-odf/internal/style"
 )
 
 type imageInfo struct {

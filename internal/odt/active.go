@@ -1,8 +1,8 @@
 package odt
 
 import (
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-odf/internal/style"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-odf/internal/style"
 )
 
 // Act is a kind of active content, as the message of input.active_content

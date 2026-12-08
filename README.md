@@ -1,9 +1,9 @@
 # go-fast-odf
 
-Extracts OpenDocument files into the shared [go-fast-core](https://github.com/AOShei/go-fast-core) document model. Standard library only.
+Extracts OpenDocument files into the shared [go-fast-core](https://github.com/go-fast-docs/go-fast-core) document model. Standard library only.
 
 ```go
-import "github.com/AOShei/go-fast-odf" // package gofastodf
+import "github.com/go-fast-docs/go-fast-odf" // package gofastodf
 
 doc, err := gofastodf.ExtractFile(ctx, "report.odt", nil)
 if err != nil { ... }
@@ -32,7 +32,7 @@ The format is decided from the file (a package's `mimetype` member or manifest r
 
 ## Command
 
-`go install github.com/AOShei/go-fast-odf/cmd/gofastodf@latest`
+`go install github.com/go-fast-docs/go-fast-odf/cmd/gofastodf@latest`
 
 ```
 gofastodf [flags] file-or-directory...
@@ -46,7 +46,7 @@ A directory stands for the files in it and below it whose names end in `.odt`, `
 
 Documents go to standard output; warnings of severity error go to standard error; the exit status is 1 if any input could not be read, 2 for a usage error. `-password` is also tried on embedded documents. `-version` prints the module version the command was built from.
 
-The command reads embedded documents: an object whose media type is one of the OpenDocument formats this library reads (`application/vnd.oasis.opendocument.text`, `-spreadsheet`, `-presentation`, `-graphics`, their templates, master and web variants and flat forms) is extracted with this library, as deep as core's `Limits.MaxDepth` (default 4) allows. Anything else (an OLE object, for one) is listed in `Children` with `child.unsupported` and not read: the umbrella command `gofast` of [go-fast](https://github.com/AOShei/go-fast) reads documents with files of other formats in them.
+The command reads embedded documents: an object whose media type is one of the OpenDocument formats this library reads (`application/vnd.oasis.opendocument.text`, `-spreadsheet`, `-presentation`, `-graphics`, their templates, master and web variants and flat forms) is extracted with this library, as deep as core's `Limits.MaxDepth` (default 4) allows. Anything else (an OLE object, for one) is listed in `Children` with `child.unsupported` and not read: the umbrella command `gofast` of [go-fast](https://github.com/go-fast-docs/go-fast) reads documents with files of other formats in them.
 
 The render flags are the series' shared ones (go-fast-core's README, "Commands") and affect Markdown and text only; JSON always has everything:
 

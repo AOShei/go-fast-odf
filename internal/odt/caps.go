@@ -5,10 +5,10 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-odf/internal/meta"
-	"github.com/AOShei/go-fast-odf/internal/style"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-odf/internal/meta"
+	"github.com/go-fast-docs/go-fast-odf/internal/style"
 )
 
 // The fixed bounds of this package that can leave content out. Each is

@@ -7,7 +7,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/AOShei/go-fast-core/inflate"
+	"github.com/go-fast-docs/go-fast-core/inflate"
 )
 
 // readMember reads the member's content through zr, as far as it goes,

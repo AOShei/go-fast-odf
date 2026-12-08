@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // TestCorpus runs the extractor over the public corpus (GOFAST_CORPUS, or

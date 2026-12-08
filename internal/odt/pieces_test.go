@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-odf/internal/odpkg"
-	"github.com/AOShei/go-fast-odf/internal/style"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-odf/internal/odpkg"
+	"github.com/go-fast-docs/go-fast-odf/internal/style"
 )
 
 // The pieces of the reader that can be tested alone: list numbering, the

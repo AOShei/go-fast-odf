@@ -21,11 +21,11 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-core/ziprecover"
-	"github.com/AOShei/go-fast-odf/internal/ns"
-	number "github.com/AOShei/go-fast-odf/internal/num"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-core/ziprecover"
+	"github.com/go-fast-docs/go-fast-odf/internal/ns"
+	number "github.com/go-fast-docs/go-fast-odf/internal/num"
 )
 
 // Errors returned by this package. The extractor maps them to the shared
