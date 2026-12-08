@@ -3,7 +3,7 @@
 go-fast-odf is measured against the OpenDocument readers that data and AI pipelines use:
 - from Python, odfpy, pandas `read_excel` with its odf engine, and Kreuzberg (which has a Rust core);
 - pandoc, run once per file as pypandoc runs it;
-- from Rust, the `calamine` crate.
+- from Rust, the `calamine` crate: 0.31 for the figures below. `rsdoc` now builds 0.40, which reads zip archives with `zip` 9 (0.31's `zip` 4 has security advisories); over the 19 development ODS files of the corpus, 15 give the same text, 2 that 0.31 refused are read, and 2 give more text.
 
 The tables are in [`comparison.md`](comparison.md). This file says what they show and how to make them again.
 
