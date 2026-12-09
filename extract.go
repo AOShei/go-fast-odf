@@ -314,9 +314,15 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		return nil, wrap(err)
 	}
 	// What the bounds of the XML scanner cut, over every stream read, in
-	// one warning: core's README asks that any such cut be said.
-	if st := pkg.Cuts(); st.Cuts() > 0 {
+	// one warning: core's README asks that any such cut be said. So is
+	// what it read past that breaks a rule of XML, kept as written, in
+	// the document's one input.repaired warning.
+	st := pkg.Cuts()
+	if st.Cuts() > 0 {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, st.CutMessage())
+	}
+	if msg := st.Malformed.Message(); msg != "" {
+		repaired(doc, msg)
 	}
 	byBody := map[string]string{"text": "odt", "": "odt", "spreadsheet": "ods", "presentation": "odp", "drawing": "odg"}
 	if !known {
@@ -507,4 +513,18 @@ func damagedMessage(names []string) string {
 		return names[0] + " could not be read to its end; what was read before is used"
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " could not be read to their end; what was read before each is used"
+}
+
+// repaired says msg with input.repaired at severity warning, in the one
+// warning of that code the document has (core's rule: a shared code once
+// per document), after the message of one said before.
+func repaired(doc *gofastcore.Document, msg string) {
+	for i := range doc.Warnings {
+		if w := &doc.Warnings[i]; w.Code == gofastcore.WarnInputRepaired {
+			w.Message += "; " + msg
+			w.Severity = max(w.Severity, gofastcore.SeverityWarning)
+			return
+		}
+	}
+	doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, msg)
 }
