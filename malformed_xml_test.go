@@ -53,3 +53,18 @@ func TestMalformedXMLIsSaidOnce(t *testing.T) {
 		t.Errorf("input.repaired %q %v", msgs, sevs)
 	}
 }
+
+// The rules go-fast-core counts besides (an attribute given twice in one
+// tag, "]]>" in text, a namespace declaration Namespaces in XML does not
+// allow) are said in the same way, the text read as written.
+func TestMalformedXMLIsSaidMoreRules(t *testing.T) {
+	doc := extract(t, textDoc(t, "", `<text:p text:id="a" text:id="b" xmlns:e="">x ]]> y</text:p>`), nil)
+	want := `3 places break the rules of XML, read as written: 1 "]]>" in text, 1 attribute given twice in one tag, ` +
+		`1 prefix not declared or namespace declaration not allowed`
+	if msgs, sevs := repairedOf(doc); len(msgs) != 1 || msgs[0] != want || sevs[0] != gofastcore.SeverityWarning {
+		t.Errorf("input.repaired %q %v, want %q", msgs, sevs, want)
+	}
+	if got := body(t, doc); len(got) != 1 || got[0].Text != "x ]]> y" {
+		t.Errorf("blocks %+v", got)
+	}
+}
