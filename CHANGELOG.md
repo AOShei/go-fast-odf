@@ -5,9 +5,11 @@ All notable changes to go-fast-odf are recorded here, in the style of
 
 ## Unreleased
 
+- Pins go-fast-core v0.6.0, which the entries below use.
 - **A header or footer laid out as a table records its location.** The table becomes one `header` or `footer` block, its rows as lines of tab-separated cells, and that block had no `Loc`; it now has the table's (`styles.xml`, or the file itself when flat, with the table element's offset and length), which `-loc-markers` gives before it in Markdown and text. `TestHeaderTableLoc`.
 - **The note a tracked deletion becomes records its location**: the `text:deletion` element that holds the deleted text, in `content.xml`. It had no `Loc`, both where the body marks the deletion and at the end for one the body does not mark. `TestDeletionLoc`.
 - The README's status line names v0.11.0 on go-fast-core v0.5.0; it named v0.10.2 on v0.4.5.
+- **XML nested deeper than 512 elements no longer loses the rest of the stream.** The scanner ended the stream at such an element (`part.failed`, "elements nested too deeply"), so everything after it was lost: a paragraph nested in 600 `text:span`s took every paragraph after it with it, in a package and in a flat file alike. The elements past the bound are now read as part of the element around them, their tags passed over and their text kept (the paragraph's text is read), counted in the one `limit.exceeded` the scanner's bounds raise ("bounds of the XML scanner reached: 92 elements nested too deep read as part of their ancestor"), and the stream is read on (go-fast-core's `xmlscan.Options.FlattenDeep`). Files nested no deeper read as before: JSON and Markdown (with headers and footers) over the 260 OpenDocument files of the corpus (192 development, 68 held out) are byte for byte the same. `TestDeepNesting` (.odt and .fodt), `TestNestingAtTheBound`.
 
 ## v0.11.0
 

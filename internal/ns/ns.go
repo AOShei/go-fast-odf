@@ -54,4 +54,4 @@ var Spaces = map[string]xmlscan.Space{
 }
 
 // Options is the scanner configuration every reader uses.
-var Options = &xmlscan.Options{Spaces: Spaces}
+var Options = &xmlscan.Options{Spaces: Spaces, FlattenDeep: true}
