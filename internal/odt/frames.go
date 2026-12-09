@@ -705,13 +705,14 @@ func (r *reader) readMember(name string) ([]byte, error) {
 
 // furnitureTable gives a table of a header or footer as one block of
 // that kind: its rows as lines, its cells separated by tabs, with core's
-// Lines, which says what the table's display reasons cover. What emit
-// charged for the table stays charged: the text is no larger.
+// Lines, which says what the table's display reasons cover, and the
+// table's location. What emit charged for the table stays charged: the
+// text is no larger.
 func furnitureTable(b gofastcore.Block, kind gofastcore.Kind) gofastcore.Block {
 	var l blocktext.Lines
 	l.AddTable(b.Table, b.DisplayWhole())
 	text, spans, display := l.Finish()
-	return gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: display}
+	return gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: display, Loc: b.Loc}
 }
 
 // masterPages reads the headers and footers of the master pages in

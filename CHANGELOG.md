@@ -3,6 +3,12 @@
 All notable changes to go-fast-odf are recorded here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+- **A header or footer laid out as a table records its location.** The table becomes one `header` or `footer` block, its rows as lines of tab-separated cells, and that block had no `Loc`; it now has the table's (`styles.xml`, or the file itself when flat, with the table element's offset and length), which `-loc-markers` gives before it in Markdown and text. `TestHeaderTableLoc`.
+- **The note a tracked deletion becomes records its location**: the `text:deletion` element that holds the deleted text, in `content.xml`. It had no `Loc`, both where the body marks the deletion and at the end for one the body does not mark. `TestDeletionLoc`.
+- The README's status line names v0.11.0 on go-fast-core v0.5.0; it named v0.10.2 on v0.4.5.
+
 ## v0.11.0
 
 - **The module moved to `github.com/go-fast-docs/go-fast-odf`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-odf`, from the Go module proxy.
