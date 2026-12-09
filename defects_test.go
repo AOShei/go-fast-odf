@@ -36,7 +36,7 @@ func TestHeaderTableLoc(t *testing.T) {
 		`</office:master-styles><office:body><office:text><text:p>Body</text:p></office:text></office:body></office:document>`
 	for _, c := range []struct {
 		name, src, path string
-		data             []byte
+		data            []byte
 	}{
 		{"package", styles, "styles.xml", textDoc(t, "", `<text:p>Body</text:p>`, member{name: "styles.xml", data: styles})},
 		{"flat", flat, "", []byte(flat)},
