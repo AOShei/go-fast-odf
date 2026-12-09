@@ -113,16 +113,17 @@ type Package struct {
 	keyMu     sync.Mutex
 	keys      map[string][]byte // derived keys, by member
 	cutMu     sync.Mutex
-	cuts      map[string]xmlscan.Stats // what the scanner's bounds cut, by stream (NoteCuts)
+	cuts      map[string]xmlscan.Stats // what the scanner's bounds cut, and what breaks a rule of XML, by stream (NoteCuts)
 }
 
 // NoteCuts records what the bounds of the scanner that read the named
-// stream cut (xmlscan.Stats.Cuts), as far as it read. A stream read more
-// than once (styles.xml; every stream of a flat file, which is one XML
-// document) counts once: each count is the largest any reading of the
+// stream cut (xmlscan.Stats.Cuts), and what it read past that breaks a
+// rule of XML (xmlscan.Stats.Malformed), as far as it read. A stream read
+// more than once (styles.xml; every stream of a flat file, which is one
+// XML document) counts once: each count is the largest any reading of the
 // stream found.
 func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
-	if st.Cuts() == 0 {
+	if st.Cuts() == 0 && st.Malformed.Total() == 0 {
 		return
 	}
 	if p.flat != nil {
@@ -142,11 +143,13 @@ func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
 	c.BindingsCut = max(c.BindingsCut, st.BindingsCut)
 	c.EntitiesCut = max(c.EntitiesCut, st.EntitiesCut)
 	c.Flattened = max(c.Flattened, st.Flattened)
+	c.Malformed.Most(&st.Malformed)
 	p.cuts[name] = c
 }
 
 // Cuts returns what the scanner's bounds cut over all the streams read,
-// as NoteCuts recorded it: its Cuts and CutMessage say it.
+// as NoteCuts recorded it: its Cuts and CutMessage say it; and what breaks
+// a rule of XML, which its Malformed.Message says.
 func (p *Package) Cuts() xmlscan.Stats {
 	p.cutMu.Lock()
 	defer p.cutMu.Unlock()
@@ -158,6 +161,7 @@ func (p *Package) Cuts() xmlscan.Stats {
 		all.BindingsCut += c.BindingsCut
 		all.EntitiesCut += c.EntitiesCut
 		all.Flattened += c.Flattened
+		all.Malformed.Add(&c.Malformed)
 	}
 	return all
 }
