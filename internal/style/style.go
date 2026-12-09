@@ -471,7 +471,11 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 					s.Skip()
 					continue
 				}
-				m, e := ReadActive(s, set.Modules)
+				member := "content.xml"
+				if sc == Styles {
+					member = "styles.xml"
+				}
+				m, e := ReadActive(s, set.Modules, member)
 				set.Modules = m
 				set.Events += e
 			case "automatic-styles":
@@ -658,6 +662,12 @@ type Module struct {
 	Linked                        bool
 	// Cut says the code was cut at MaxCode.
 	Cut bool
+	// Member is the stream the module's element is in ("content.xml",
+	// "styles.xml", "Basic/<library>/<module>.xml"; in a flat file the
+	// file itself, whatever it says), and Offset and Length its bytes
+	// there.
+	Member         string
+	Offset, Length int64
 }
 
 // MaxCode bounds the code of one module of macros kept.
@@ -671,12 +681,14 @@ const maxModules = 1 << 12
 // modules of macros, appended to modules (ooo:module in a flat file,
 // whose libraries are written there, and a library linked from another
 // file), and the number of event handlers (script:event-listener,
-// presentation:event-listener).
-func ReadActive(s *xmlscan.Scanner, modules []Module) ([]Module, int) {
+// presentation:event-listener). member is the stream s reads, which a
+// module records with the bytes of its element.
+func ReadActive(s *xmlscan.Scanner, modules []Module, member string) ([]Module, int) {
 	events := 0
 	library, language := "", ""
 	depth := s.Depth()
 	for {
+		at := s.Offset() // where the element of a Start token begins
 		k := s.Next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return modules, events
@@ -696,7 +708,7 @@ func ReadActive(s *xmlscan.Scanner, modules []Module) ([]Module, int) {
 				modules = append(modules, Module{Name: anyAttr(s, "name"), Language: language, Linked: true})
 			}
 		case "module":
-			m := Module{Library: library, Name: anyAttr(s, "name"), Language: language}
+			m := Module{Library: library, Name: anyAttr(s, "name"), Language: language, Member: member, Offset: at}
 			mdepth := s.Depth()
 			for {
 				k := s.Next()
@@ -711,6 +723,7 @@ func ReadActive(s *xmlscan.Scanner, modules []Module) ([]Module, int) {
 					m.Code = string(code)
 				}
 			}
+			m.Length = max(s.Offset()-at, 0)
 			if len(modules) < maxModules {
 				modules = append(modules, m)
 			}

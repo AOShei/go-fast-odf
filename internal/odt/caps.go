@@ -42,6 +42,7 @@ const (
 	capUserDefined
 	capSpaces
 	capMacro
+	capMacroBudget
 )
 
 // maxValue bounds a cell's stored value and its formula, which are
@@ -84,6 +85,7 @@ var caps = [...]capInfo{
 	capUserDefined: {what: "user-defined properties past the first " + strconv.Itoa(meta.MaxUserDefined) + " were left out", unit: "properties", doc: true},
 	capSpaces:      {what: "spaces past " + strconv.Itoa(maxSpaces) + " asked for by one text:s were left out", unit: "spaces"},
 	capMacro:       {what: "the code of a module of macros past " + strconv.Itoa(style.MaxCode>>20) + " MiB was cut there", unit: "modules", doc: true},
+	capMacroBudget: {what: gofastcore.DecodeLimitMessage("the code of modules of macros was cut off there or not read"), unit: "modules", doc: true},
 }
 
 // Lost is what the bounds left out before the document's body was read

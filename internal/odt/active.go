@@ -11,6 +11,7 @@ type Act uint8
 
 const (
 	ActMacro         Act = iota // a module of macros, read into the stored part: Basic/, the modules of office:scripts
+	ActMacroNotRead             // a module of macros whose code is not read (encrypted, compiled only, damaged)
 	ActScriptFile               // a file of scripts in another language (Scripts/), not read
 	ActLinkedLibrary            // a library of macros linked from another file, not read
 	ActEvents                   // an event handler (script:event-listener and the like)
@@ -26,6 +27,7 @@ const (
 // actNames are each kind's name, for one and for more than one.
 var actNames = [NumActs][2]string{
 	ActMacro:         {"macro module", "macro modules"},
+	ActMacroNotRead:  {"macro module not read", "macro modules not read"},
 	ActScriptFile:    {"script file", "script files"},
 	ActLinkedLibrary: {"linked macro library", "linked macro libraries"},
 	ActEvents:        {"event handler", "event handlers"},
@@ -60,6 +62,6 @@ func (r *reader) act(k Act) { r.acts[k]++ }
 // Start is current, holds, and reads past it.
 func (r *reader) countActive() {
 	var events int
-	r.bodyModules, events = style.ReadActive(&r.s, r.bodyModules)
+	r.bodyModules, events = style.ReadActive(&r.s, r.bodyModules, r.member)
 	r.acts[ActEvents] += events
 }

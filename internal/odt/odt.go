@@ -607,11 +607,13 @@ func (r *reader) blockAt(c ctxt, dst *[]gofastcore.Block) {
 // customProperties gives the document's user-defined properties as
 // paragraphs of the stored part, with the stored kind custom_property
 // and the property's name in Attrs["name"], as every go-fast library
-// gives a property the author or a program defined.
+// gives a property the author or a program defined. Each records the
+// place of its meta:user-defined element in meta.xml.
 func (r *reader) customProperties(props []meta.Property) {
 	for _, p := range props {
 		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.Value,
-			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredCustomProperty, gofastcore.AttrName: p.Name}}
+			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredCustomProperty, gofastcore.AttrName: p.Name},
+			Loc:   r.memberLoc("meta.xml", p.Offset, p.Offset+p.Length)}
 		if !r.budget.Take(len(p.Name)) || !r.emit(&r.userVars, b) {
 			r.stop(textCut)
 			return
@@ -643,8 +645,10 @@ func (r *reader) ddeDecls() {
 func (r *reader) userFields() {
 	s := &r.s
 	depth := s.Depth()
+	var p pending
 	for {
 		k := r.next()
+		r.endPending(&p, k)
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -676,6 +680,7 @@ func (r *reader) userFields() {
 		if !r.emit(&r.userVars, b) {
 			return
 		}
+		r.startPending(&p)
 	}
 }
 
@@ -935,6 +940,55 @@ func (r *reader) loc(from int64) gofastcore.Location {
 		l.Path = r.member
 	}
 	return l
+}
+
+// storedLoc is the place of the element that began at from and has just
+// ended, for a block of the stored part: a part with no Path of its own,
+// so that the stream is named unless the file is flat.
+func (r *reader) storedLoc(from int64) gofastcore.Location {
+	return r.memberLoc(r.member, from, r.s.Offset())
+}
+
+// memberLoc is the place of the bytes from from to end of a stream of
+// the package, for a block of the stored part: the stream is named
+// unless the file is flat, whose streams are the file itself. A name
+// that cannot be given as a path (gofastcore.PathOK) gives no place,
+// since the offsets would not be in the source.
+func (r *reader) memberLoc(member string, from, end int64) gofastcore.Location {
+	l := gofastcore.Location{Offset: from, Length: max(end-from, 0)}
+	if !r.pkg.Flat() {
+		if !gofastcore.PathOK(member) {
+			return gofastcore.Location{}
+		}
+		l.Path = member
+	}
+	return l
+}
+
+// pending is a block of the stored part whose element, its Start read,
+// is being read on: the block records the element's place once it ends.
+type pending struct {
+	i, depth int   // the block's index in r.userVars; the element's depth
+	from     int64 // where the element begins
+	on       bool
+}
+
+// startPending makes the block just added to the stored part, whose
+// element's Start is current, wait for the element's end.
+func (r *reader) startPending(p *pending) {
+	*p = pending{i: len(r.userVars) - 1, depth: r.s.Depth(), from: r.at, on: true}
+}
+
+// endPending gives the waiting block its place when k, just read, ends
+// its element or the stream (up to where the stream was read).
+func (r *reader) endPending(p *pending, k xmlscan.Kind) {
+	if !p.on || k != xmlscan.EOF && (k != xmlscan.End || r.s.Depth() >= p.depth) {
+		return
+	}
+	if p.i >= 0 && p.i < len(r.userVars) {
+		r.userVars[p.i].Loc = r.storedLoc(p.from)
+	}
+	p.on = false
 }
 
 // placeFrom gives the blocks of dst from index start on that have no byte

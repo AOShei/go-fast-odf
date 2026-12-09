@@ -341,6 +341,7 @@ func (r *reader) inlineText(p *para, ru run, local []byte) {
 // ("a script", as go-fast-html names it).
 func (r *reader) script() {
 	s := &r.s
+	from := r.at
 	href := r.attr(ns.XLink, "href")
 	lang := r.attr(ns.Script, "language")
 	code, removed := clean.String(s.AppendText(nil), clean.Verbatim)
@@ -352,7 +353,8 @@ func (r *reader) script() {
 	switch {
 	case strings.TrimSpace(code) != "":
 		r.act(ActScript)
-		b := gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro}}
+		b := gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro},
+			Loc: r.storedLoc(from)}
 		b.Language = r.label(lang)
 		r.emit(&r.userVars, b)
 	case href != "":
