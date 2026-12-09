@@ -15,6 +15,7 @@ type deletion struct {
 	author, date string
 	cuts         int64 // of author and date, at the length of a label
 	blocks       []gofastcore.Block
+	loc          gofastcore.Location // of the text:deletion element
 }
 
 // flatten joins the text blocks read from a note, comment, deletion or
@@ -176,8 +177,10 @@ func (r *reader) trackedChanges() {
 				id = r.attr(xmlscan.SpaceXML, "id")
 			}
 		case s.Space() == ns.Text && string(s.Local()) == "deletion":
+			from := r.at
 			d := &deletion{order: len(r.deletions)}
 			r.readDeletion(d)
+			d.loc = r.loc(from)
 			if _, dup := r.deletions[id]; !dup {
 				r.deletions[id] = d
 				r.delOrder = append(r.delOrder, id)
@@ -242,7 +245,7 @@ func (r *reader) useDeletion(id string, dst *[]gofastcore.Block) {
 		if d.date != "" {
 			attrs[gofastcore.AttrDate] = d.date
 		}
-		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Spans: spans, Display: all, Attrs: attrs}
+		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Spans: spans, Display: all, Attrs: attrs, Loc: d.loc}
 		if !r.emit(dst, b) {
 			return
 		}

@@ -249,6 +249,27 @@ note orphan`)
 	}
 }
 
+// TestDeletionLoc: the note a tracked deletion becomes records the
+// location of its text:deletion element, the deleted text it gives, both
+// where the body marks it and when it is placed at the end.
+func TestDeletionLoc(t *testing.T) {
+	del := func(who, text string) string {
+		return `<text:deletion><office:change-info><dc:creator>` + who + `</dc:creator></office:change-info><text:p>` + text + `</text:p></text:deletion>`
+	}
+	bodyXML := `<text:tracked-changes><text:changed-region text:id="ct1">` + del("Ann", "removed words") + `</text:changed-region>` +
+		`<text:changed-region text:id="ct2">` + del("Cy", "orphan") + `</text:changed-region></text:tracked-changes>` +
+		`<text:p>Kept<text:change text:change-id="ct1"/> text.</text:p>`
+	src := content("", bodyXML)
+	b := body(t, extract(t, textDoc(t, "", bodyXML), nil))
+	check(t, b, "paragraph Kept text.\nnote removed words\nnote orphan")
+	for i, want := range map[int]string{1: del("Ann", "removed words"), 2: del("Cy", "orphan")} {
+		l := b[i].Loc
+		if l.Path != "" || l.Length <= 0 || l.Offset+l.Length > int64(len(src)) || src[l.Offset:l.Offset+l.Length] != want {
+			t.Errorf("block %d loc %+v, want the text:deletion element", i, l)
+		}
+	}
+}
+
 // Core's rule 9: a footnote or endnote follows the block it stands in, in
 // the order the notes stand there; one in a table cell follows the table.
 func TestNotesFollowTheirBlock(t *testing.T) {

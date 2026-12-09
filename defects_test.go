@@ -1,6 +1,7 @@
 package gofastodf
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -20,6 +21,51 @@ func TestHeaderTable(t *testing.T) {
 		`<style:master-page style:name="Other"><style:header>` + table + `</style:header></style:master-page>`
 	data := textDoc(t, "", `<text:p>Body</text:p>`, member{name: "styles.xml", data: stylesXML("", "", master)})
 	check(t, body(t, extract(t, data, nil)), "header Left head\tRight head/Second\trow\nheader Under\nparagraph Body\nfooter{hidden} Left head\tRight head/Second\trow")
+}
+
+// TestHeaderTableLoc: the header or footer block a table becomes records
+// the table's location, in the member that holds it (styles.xml in a
+// package, the file itself in a flat one), and the Markdown with
+// LocMarkers gives that location before the block.
+func TestHeaderTableLoc(t *testing.T) {
+	head := `<table:table table:name="H"><table:table-row>` + cell("Left head") + cell("Right head") + `</table:table-row></table:table>`
+	foot := `<table:table table:name="F"><table:table-row>` + cell("Left foot") + cell("Right foot") + `</table:table-row></table:table>`
+	master := `<style:master-page style:name="Standard"><style:header>` + head + `</style:header><style:footer>` + foot + `</style:footer></style:master-page>`
+	styles := stylesXML("", "", master)
+	flat := `<office:document` + namespaces + ` office:mimetype="application/vnd.oasis.opendocument.text"><office:master-styles>` + master +
+		`</office:master-styles><office:body><office:text><text:p>Body</text:p></office:text></office:body></office:document>`
+	for _, c := range []struct {
+		name, src, path string
+		data            []byte
+	}{
+		{"package", styles, "styles.xml", textDoc(t, "", `<text:p>Body</text:p>`, member{name: "styles.xml", data: styles})},
+		{"flat", flat, "", []byte(flat)},
+	} {
+		doc := extract(t, c.data, nil)
+		b := body(t, doc)
+		check(t, b, "header Left head\tRight head\nparagraph Body\nfooter Left foot\tRight foot")
+		for i, want := range map[int]string{0: head, 2: foot} {
+			l := b[i].Loc
+			if l.Path != c.path || l.Length <= 0 || l.Offset+l.Length > int64(len(c.src)) || c.src[l.Offset:l.Offset+l.Length] != want {
+				t.Errorf("%s: block %d loc %+v, want the table's bytes in %q", c.name, i, l, c.path)
+			}
+		}
+		var md strings.Builder
+		if err := doc.WriteMarkdown(&md, &gofastcore.RenderOptions{Furniture: true, LocMarkers: true}); err != nil {
+			t.Fatal(err)
+		}
+		path := ""
+		if c.path != "" {
+			path = " path=" + c.path
+		}
+		for i, text := range map[int]string{0: "Left head\tRight head", 2: "Left foot\tRight foot"} {
+			l := b[i].Loc
+			want := fmt.Sprintf("<!-- loc body 1%s offset=%d length=%d -->\n\n%s\n", path, l.Offset, l.Length, text)
+			if !strings.Contains(md.String(), want) {
+				t.Errorf("%s: Markdown has no %q:\n%s", c.name, want, md.String())
+			}
+		}
+	}
 }
 
 // TestStyleKinds: paragraph styles whose names declare a kind, read by
