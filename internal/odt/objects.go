@@ -648,6 +648,10 @@ type control struct {
 	hidden                   bool // a hidden control, or a password, whose value is never shown
 	used                     bool
 	cuts                     int64 // of kind and name, said if the control is given
+	// loc is the place of its element, which the blocks of a control
+	// placed nowhere record in the stored part.
+	loc  gofastcore.Location
+	from int64 // where its element begins
 }
 
 // maxControls bounds the controls remembered.
@@ -666,11 +670,14 @@ func (r *reader) readForms() {
 	curDepth := 0
 	for {
 		k := r.next()
+		if cur != nil && (k == xmlscan.EOF || k == xmlscan.End && s.Depth() < curDepth) {
+			// The control's element has ended (or the stream, up to
+			// where it was read).
+			cur.loc = r.storedLoc(cur.from)
+			cur = nil
+		}
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
-		}
-		if k == xmlscan.End && cur != nil && s.Depth() < curDepth {
-			cur = nil
 		}
 		if k != xmlscan.Start || s.Space() != ns.Form {
 			continue
@@ -716,7 +723,7 @@ func (r *reader) readForms() {
 		if id == "" {
 			id = r.attr(xmlscan.SpaceXML, "id")
 		}
-		c := &control{label: r.plain([]byte(r.attr(ns.Form, "label")))}
+		c := &control{label: r.plain([]byte(r.attr(ns.Form, "label"))), from: r.at}
 		c.kind, c.name = cutLabel(local, &c.cuts), cutName(r.attr(ns.Form, "name"), &c.cuts)
 		c.value = r.plain([]byte(r.attr(ns.Form, "current-value")))
 		if c.value == "" {
@@ -817,6 +824,7 @@ func (r *reader) unplacedControls() {
 		r.controlBlocks(ctl, 0, &blocks, true)
 		for _, b := range blocks {
 			b.Attrs[gofastcore.AttrStored] = gofastcore.StoredFormField
+			b.Loc = ctl.loc
 			r.userVars = append(r.userVars, b)
 		}
 	}

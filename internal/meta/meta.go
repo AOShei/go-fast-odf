@@ -41,9 +41,12 @@ type Result struct {
 }
 
 // Property is a user-defined property: its name, cleaned and bounded as
-// a name, and its value as the file writes it.
+// a name, and its value as the file writes it. Offset and Length are the
+// bytes of its meta:user-defined element in the stream read (meta.xml,
+// or the whole of a flat file).
 type Property struct {
-	Name, Value string
+	Name, Value    string
+	Offset, Length int64
 }
 
 // Bounds on the metadata kept.
@@ -81,6 +84,7 @@ func ReadFrom(s *xmlscan.Scanner, res *Result) {
 	var initial, creator string
 	users := 0
 	for {
+		at := s.Offset() // where the element of a Start token begins
 		k := s.Next()
 		if k == xmlscan.EOF {
 			if err := s.Err(); err != nil {
@@ -164,7 +168,7 @@ func ReadFrom(s *xmlscan.Scanner, res *Result) {
 				continue
 			}
 			users++
-			res.Custom = append(res.Custom, Property{Name: res.name(raw), Value: v})
+			res.Custom = append(res.Custom, Property{Name: res.name(raw), Value: v, Offset: at, Length: max(s.Offset()-at, 0)})
 		}
 	}
 	switch {

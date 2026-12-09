@@ -207,10 +207,9 @@ func (r *reader) notesFrame(c ctxt, dst *[]gofastcore.Block) {
 			}
 			s.Skip()
 		case space == ns.Draw && local == "applet":
-			r.act(ActApplet)
-			s.Skip()
+			r.applet()
 		case space == ns.Office && local == "event-listeners":
-			r.countActive()
+			r.countActive(nil)
 		default:
 			s.Skip()
 		}
@@ -352,14 +351,14 @@ func (r *reader) frame(c ctxt, dst *[]gofastcore.Block) {
 				replaced = true
 			}
 		case space == ns.Draw && local == "applet":
-			r.act(ActApplet)
-			s.Skip()
+			r.applet()
 		case space == ns.Draw && local == "image-map":
 			r.imageMap(dst)
 		case space == ns.Office && local == "event-listeners":
-			// What the frame runs when clicked or the like, counted as
-			// the event handlers of the rest of the document are.
-			r.countActive()
+			// What the frame runs when clicked or the like, as the event
+			// handlers of the rest of the document are, after the frame's
+			// blocks.
+			r.countActive(dst)
 		case space == ns.Draw && (local == "plugin" || local == "floating-frame"):
 			if href := r.attr(ns.XLink, "href"); href != "" {
 				if local == "plugin" {
@@ -495,7 +494,7 @@ func (r *reader) area(link string, dst *[]gofastcore.Block) {
 			}
 			r.emit(dst, b)
 		case space == ns.Office && local == "event-listeners":
-			r.countActive()
+			r.countActive(dst)
 		default:
 			s.Skip()
 		}

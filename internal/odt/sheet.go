@@ -168,8 +168,7 @@ func (r *reader) ddeLinks() {
 			return
 		}
 		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "dde-source" {
-			r.act(ActDDE)
-			s.Skip()
+			r.dde(nil)
 		}
 	}
 }
@@ -343,8 +342,10 @@ func listOf(cond string) string {
 func (r *reader) namedRanges(sheet string) {
 	s := &r.s
 	depth := s.Depth()
+	var p pending
 	for {
 		k := r.next()
+		r.endPending(&p, k)
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -363,6 +364,7 @@ func (r *reader) namedRanges(sheet string) {
 		default:
 			continue
 		}
+		local := string(s.Local())
 		name := r.name(r.attr(ns.Table, "name"))
 		if sheet != "" && name != "" {
 			name = sheet + "!" + name
@@ -382,7 +384,7 @@ func (r *reader) namedRanges(sheet string) {
 		if name != "" {
 			b.Attrs[gofastcore.AttrField] = name
 		}
-		if string(s.Local()) == "database-range" {
+		if local == "database-range" {
 			b.Attrs["kind"] = "database_range"
 			// table:contains-header is true unless the file says
 			// otherwise.
@@ -395,6 +397,7 @@ func (r *reader) namedRanges(sheet string) {
 		if !r.emit(&r.userVars, b) {
 			return
 		}
+		r.startPending(&p)
 	}
 }
 
@@ -469,8 +472,7 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 			s.Skip()
 		case space == ns.Office && local == "dde-source":
 			// A sheet linked to another program's data by DDE.
-			r.act(ActDDE)
-			s.Skip()
+			r.dde(&sh.extra)
 		case space == ns.Table && local == "shapes":
 			r.blocks(ctxt{}, &sh.extra)
 		case space == ns.Office && local == "forms":

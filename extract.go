@@ -359,7 +359,6 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	doc.Source = gofastcore.Source{Format: format, MIME: mime, Name: o.Name, Size: size}
 
 	active := res.Active
-	active[odt.ActEvents] += set.Events
 	if msg := gofastcore.ActiveContentMessage(active.Items()); msg != "" {
 		warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}

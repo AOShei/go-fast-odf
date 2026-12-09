@@ -153,6 +153,8 @@ type reader struct {
 	external    Refs
 	acts        Actives
 	bodyModules []style.Module      // modules of macros an office:scripts in the body holds
+	modulesPast int                 // modules past the bound on them, not kept
+	scriptsRead map[string]bool     // the members read as the code of a text:script
 	unread      []gofastcore.Unread // content not read, by kind, in the order met
 	validations map[string]validation
 	dbRanges    []dbRange // database ranges with a header row
@@ -240,7 +242,11 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		return nil, err
 	}
 	r.unplacedControls()
-	r.macros(append(set.Modules, r.bodyModules...))
+	// The event handlers of the document (in office:scripts) and of its
+	// styles, in the stored part.
+	r.events(set.Active.Events, set.Active.EventsPast, nil)
+	r.lost(capModules, int64(set.Active.ModulesPast+r.modulesPast))
+	r.macros(append(set.Active.Modules, r.bodyModules...))
 	// Said with those removed from the metadata, in one warning.
 	res.Removed = r.removed
 	// What the metadata and manifest lost, with what the body lost that
@@ -515,10 +521,10 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 			case "forms":
 				r.readForms()
 			case "event-listeners", "scripts":
-				r.countActive()
+				// A shape's or a text box's handlers, after its blocks.
+				r.countActive(dst)
 			case "dde-source":
-				r.act(ActDDE)
-				s.Skip()
+				r.dde(nil)
 			case "annotation":
 				r.annotation(c, dst)
 			default:
@@ -526,8 +532,7 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 			}
 		case ns.Script:
 			// An event handler outside office:event-listeners.
-			r.act(ActEvents)
-			s.Skip()
+			r.event(dst)
 		default:
 			r.blocks(c, dst)
 		}
@@ -563,7 +568,8 @@ func (r *reader) section(c ctxt, dst *[]gofastcore.Block) {
 				// A section that takes its content from another program
 				// by DDE: active content, as a DDE field is in the Word
 				// libraries (core's fieldcode), not an outside reference.
-				r.act(ActDDE)
+				r.dde(dst)
+				continue
 			case r.attr(ns.XLink, "href") != "":
 				r.external[RefSection]++
 			}
@@ -607,11 +613,13 @@ func (r *reader) blockAt(c ctxt, dst *[]gofastcore.Block) {
 // customProperties gives the document's user-defined properties as
 // paragraphs of the stored part, with the stored kind custom_property
 // and the property's name in Attrs["name"], as every go-fast library
-// gives a property the author or a program defined.
+// gives a property the author or a program defined. Each records the
+// place of its meta:user-defined element in meta.xml.
 func (r *reader) customProperties(props []meta.Property) {
 	for _, p := range props {
 		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.Value,
-			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredCustomProperty, gofastcore.AttrName: p.Name}}
+			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredCustomProperty, gofastcore.AttrName: p.Name},
+			Loc:   r.memberLoc("meta.xml", p.Offset, p.Offset+p.Length)}
 		if !r.budget.Take(len(p.Name)) || !r.emit(&r.userVars, b) {
 			r.stop(textCut)
 			return
@@ -633,7 +641,7 @@ func (r *reader) ddeDecls() {
 			return
 		}
 		if k == xmlscan.Start && s.Space() == ns.Text && string(s.Local()) == "dde-connection-decl" {
-			r.act(ActDDE)
+			r.dde(nil)
 		}
 	}
 }
@@ -643,8 +651,10 @@ func (r *reader) ddeDecls() {
 func (r *reader) userFields() {
 	s := &r.s
 	depth := s.Depth()
+	var p pending
 	for {
 		k := r.next()
+		r.endPending(&p, k)
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
 		}
@@ -676,6 +686,7 @@ func (r *reader) userFields() {
 		if !r.emit(&r.userVars, b) {
 			return
 		}
+		r.startPending(&p)
 	}
 }
 
@@ -935,6 +946,55 @@ func (r *reader) loc(from int64) gofastcore.Location {
 		l.Path = r.member
 	}
 	return l
+}
+
+// storedLoc is the place of the element that began at from and has just
+// ended, for a block of the stored part: a part with no Path of its own,
+// so that the stream is named unless the file is flat.
+func (r *reader) storedLoc(from int64) gofastcore.Location {
+	return r.memberLoc(r.member, from, r.s.Offset())
+}
+
+// memberLoc is the place of the bytes from from to end of a stream of
+// the package, for a block of the stored part: the stream is named
+// unless the file is flat, whose streams are the file itself. A name
+// that cannot be given as a path (gofastcore.PathOK) gives no place,
+// since the offsets would not be in the source.
+func (r *reader) memberLoc(member string, from, end int64) gofastcore.Location {
+	l := gofastcore.Location{Offset: from, Length: max(end-from, 0)}
+	if !r.pkg.Flat() {
+		if !gofastcore.PathOK(member) {
+			return gofastcore.Location{}
+		}
+		l.Path = member
+	}
+	return l
+}
+
+// pending is a block of the stored part whose element, its Start read,
+// is being read on: the block records the element's place once it ends.
+type pending struct {
+	i, depth int   // the block's index in r.userVars; the element's depth
+	from     int64 // where the element begins
+	on       bool
+}
+
+// startPending makes the block just added to the stored part, whose
+// element's Start is current, wait for the element's end.
+func (r *reader) startPending(p *pending) {
+	*p = pending{i: len(r.userVars) - 1, depth: r.s.Depth(), from: r.at, on: true}
+}
+
+// endPending gives the waiting block its place when k, just read, ends
+// its element or the stream (up to where the stream was read).
+func (r *reader) endPending(p *pending, k xmlscan.Kind) {
+	if !p.on || k != xmlscan.EOF && (k != xmlscan.End || r.s.Depth() >= p.depth) {
+		return
+	}
+	if p.i >= 0 && p.i < len(r.userVars) {
+		r.userVars[p.i].Loc = r.storedLoc(p.from)
+	}
+	p.on = false
 }
 
 // placeFrom gives the blocks of dst from index start on that have no byte

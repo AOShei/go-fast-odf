@@ -131,14 +131,16 @@ End Sub
 	// a Basic module's code is read into the stored part, as
 	// go-fast-ooxml reads a VBA module's.
 	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil || w.Severity != gofastcore.SeverityInfo ||
-		w.Message != "1 link that runs a macro or script, 1 macro module (read as text into the stored part), 1 script file; none of it is run" {
+		w.Message != "1 link that runs a macro or script, 1 macro module (read as text into the stored part), 1 script file (read as text into the stored part); none of it is run" {
 		t.Errorf("active content warning %+v", w)
 	}
 	stored := doc.Parts[len(doc.Parts)-1]
-	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 1 || stored.Blocks[0].Kind != gofastcore.KindCode ||
+	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 2 || stored.Blocks[0].Kind != gofastcore.KindCode ||
 		stored.Blocks[0].Text != "Sub Main\n  MsgBox \"hi\"\nEnd Sub" || stored.Blocks[0].Attrs[gofastcore.AttrStored] != gofastcore.StoredMacro ||
 		stored.Blocks[0].Attrs[gofastcore.AttrName] != "Module1" || stored.Blocks[0].Attrs["library"] != "Standard" ||
-		stored.Blocks[0].Language != "StarBasic" {
+		stored.Blocks[0].Language != "StarBasic" ||
+		// The file of scripts in another language, read the same way.
+		stored.Blocks[1].Text != "print(1)" || stored.Blocks[1].Language != "python" || stored.Blocks[1].Attrs[gofastcore.AttrName] != "tool.py" {
 		t.Errorf("stored %+v", stored.Blocks)
 	}
 	empty := extract(t, textDoc(t, "", ""), nil)
@@ -158,7 +160,8 @@ func TestLigaturesAndSpans(t *testing.T) {
 
 // TestFrameEventListeners: event handlers of a frame (office:event-listeners
 // in draw:frame) are active content, as those elsewhere in the document
-// are; an empty list of handlers is not.
+// are, each given as a field note after the frame's blocks; an empty list
+// of handlers is not.
 func TestFrameEventListeners(t *testing.T) {
 	const listener = `<script:event-listener xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" script:language="ooo:script" script:event-name="dom:click" xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"/>`
 	for _, tc := range []struct {
@@ -175,7 +178,11 @@ func TestFrameEventListeners(t *testing.T) {
 			if got := hasWarning(doc, gofastcore.WarnInputActiveContent); got != tc.want {
 				t.Errorf("active content %v, want %v", got, tc.want)
 			}
-			check(t, body(t, doc), "paragraph Logo\nimage")
+			want := "paragraph Logo\nimage"
+			if tc.want {
+				want += "\nnote dom:click: vnd.sun.star.script:Standard.Module1.Main?language=Basic&location=document"
+			}
+			check(t, body(t, doc), want)
 		})
 	}
 }

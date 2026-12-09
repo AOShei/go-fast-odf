@@ -18,6 +18,7 @@ const (
 	RefScript                // text:script with an address outside the package
 	RefForm                  // form:form's xlink:href, where a form sends its data
 	RefDataSource            // form:connection-resource, the database a form reads
+	RefLibrary               // ooo:library-linked: a library of macros in another file
 	NumRefs
 )
 
@@ -34,6 +35,7 @@ var refNames = [NumRefs][2]string{
 	RefScript:     {"a script", "scripts"},
 	RefForm:       {"a form target", "form targets"},
 	RefDataSource: {"a data source", "data sources"},
+	RefLibrary:    {"a linked macro library", "linked macro libraries"},
 }
 
 // Refs counts references outside the document by kind.

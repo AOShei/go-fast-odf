@@ -153,13 +153,24 @@ func TestIndexMarks(t *testing.T) {
 // TestDDE: each DDE connection a document declares (text:dde-connection-
 // decl, a section's text:dde-source, a sheet's table:dde-link) is active
 // content, as a DDE field is in the Word libraries, and not an outside
-// reference; the data it last received stays the text.
+// reference; the data it last received stays the text. What it asks for
+// (program, topic, item) is a field note: a section's before the
+// section's text, a declaration's in the stored part, with its name.
 func TestDDE(t *testing.T) {
 	data := textDoc(t, "", `<text:dde-connection-decls><text:dde-connection-decl office:name="soffice C:\data\book.ods" office:dde-application="soffice" office:dde-topic="C:\data\book.ods" office:dde-item="A1"/></text:dde-connection-decls>`+
 		`<text:p>Value: <text:dde-connection text:connection-name="soffice C:\data\book.ods">42</text:dde-connection></text:p>`+
 		`<text:section text:name="S"><text:dde-source office:dde-application="soffice" office:dde-topic="x.odt" office:dde-item="B"/><text:p>Linked</text:p></text:section>`)
 	doc := extract(t, data, nil)
-	check(t, body(t, doc), "paragraph Value: 42\nparagraph Linked")
+	b := body(t, doc)
+	check(t, b, "paragraph Value: 42\nnote application: soffice/topic: x.odt/item: B\nparagraph Linked")
+	if a := b[1].Attrs; a[gofastcore.AttrNoteType] != gofastcore.NoteField || a[gofastcore.AttrField] != "dde-source" || a[gofastcore.AttrStored] != gofastcore.StoredFieldCode {
+		t.Errorf("attrs %v", a)
+	}
+	stored := doc.Parts[len(doc.Parts)-1]
+	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 1 || stored.Blocks[0].Text != "application: soffice\ntopic: C:\\data\\book.ods\nitem: A1" ||
+		stored.Blocks[0].Attrs[gofastcore.AttrName] != `soffice C:\data\book.ods` || stored.Blocks[0].Attrs[gofastcore.AttrField] != "dde-connection-decl" {
+		t.Errorf("stored %+v", stored.Blocks)
+	}
 	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil || w.Message != "2 DDE connections, which ask another program for data; none of it is run" {
 		t.Errorf("active %+v", w)
 	}
@@ -168,8 +179,12 @@ func TestDDE(t *testing.T) {
 	}
 	sheet := bodyDoc(t, "application/vnd.oasis.opendocument.spreadsheet", "", `<office:spreadsheet><table:table table:name="S"><table:table-row>`+cell("1")+`</table:table-row></table:table>`+
 		`<table:dde-links><table:dde-link><office:dde-source office:dde-application="soffice" office:dde-topic="x.ods" office:dde-item="A1"/><table:table/></table:dde-link></table:dde-links></office:spreadsheet>`)
-	if w := warningOf(extract(t, sheet, nil), gofastcore.WarnInputActiveContent); w == nil || !strings.HasPrefix(w.Message, "1 DDE connection,") {
+	sdoc := extract(t, sheet, nil)
+	if w := warningOf(sdoc, gofastcore.WarnInputActiveContent); w == nil || !strings.HasPrefix(w.Message, "1 DDE connection,") {
 		t.Errorf("sheet: active %+v", w)
+	}
+	if st := sdoc.Parts[len(sdoc.Parts)-1]; st.Kind != gofastcore.PartStored || len(st.Blocks) != 1 || st.Blocks[0].Text != "application: soffice\ntopic: x.ods\nitem: A1" {
+		t.Errorf("sheet: stored %+v", st.Blocks)
 	}
 }
 

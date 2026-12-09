@@ -42,6 +42,11 @@ const (
 	capUserDefined
 	capSpaces
 	capMacro
+	capMacroBudget
+	capScriptBudget
+	capScriptCode
+	capModules
+	capEvents
 )
 
 // maxValue bounds a cell's stored value and its formula, which are
@@ -59,31 +64,36 @@ type capInfo struct {
 }
 
 var caps = [...]capInfo{
-	capTableCols:   {what: "table cells past column " + strconv.Itoa(maxCols) + " were not read", unit: "cells"},
-	capTableRows:   {what: "repetitions of a table row past " + strconv.Itoa(maxRepeat) + " were not read", unit: "rows"},
-	capSheetCols:   {what: "cells past column " + strconv.Itoa(maxSheetCols) + " of the sheet were not read", unit: "cells"},
-	capSheetRows:   {what: "rows past row " + strconv.Itoa(maxSheetRows) + " of the sheet were not read", unit: "rows"},
-	capCellValue:   {what: "cell values longer than " + strconv.Itoa(maxValue) + " bytes were cut there", unit: "values"},
-	capCellFormula: {what: "cell formulas longer than " + strconv.Itoa(maxValue) + " bytes were cut there", unit: "formulas"},
-	capFormula:     {what: "formula text longer than " + strconv.Itoa(maxFormula) + " bytes was cut there", unit: "formulas"},
-	capChildren:    {what: "embedded documents past the first " + strconv.Itoa(maxChildren) + " were neither extracted nor listed", unit: "documents", once: true},
-	capChartRows:   {what: "rows of a chart's table past " + strconv.Itoa(maxChartRows) + " were not read", unit: "rows"},
-	capChartCols:   {what: "cells of a chart's table past column " + strconv.Itoa(maxChartCols) + " were not read", unit: "cells"},
-	capChartCell:   {what: "cells of a chart's table longer than " + strconv.Itoa(maxFormula) + " bytes were cut there", unit: "cells"},
-	capControls:    {what: "form controls past the first " + strconv.Itoa(maxControls) + " were not read", unit: "controls"},
-	capOptions:     {what: "options of a form list past the first " + strconv.Itoa(maxOptions) + " were not read", unit: "options"},
-	capDropDown:    {what: "values of a drop-down field past the first " + strconv.Itoa(maxOptions) + " were not read", unit: "values"},
-	capValidations: {what: "content validations past the first " + strconv.Itoa(maxValidations) + " were not read; the cells that use them have no choices note", unit: "validations", doc: true},
-	capLabel:       {what: "names and labels longer than " + strconv.Itoa(clean.MaxLabel) + " bytes were cut there", unit: "names or labels"},
-	capAddress:     {what: "addresses longer than 8192 bytes were cut there", unit: "addresses"},
-	capListIDs:     {what: "lists continue one whose identifier or style name was not remembered (past the first " + strconv.Itoa(maxListIDs) + "); their numbering starts again", unit: "lists"},
-	capPictures:    {what: gofastcore.DecodeLimitMessage("pictures were not read"), unit: "pictures", once: true},
-	capInline:      {what: "pictures held in the file in more than " + strconv.Itoa(maxInline>>20) + " MiB of base64 were not read", unit: "pictures", once: true},
-	capMetaValue:   {what: "metadata values longer than " + strconv.Itoa(meta.MaxValueBytes) + " bytes were cut there", unit: "values", doc: true},
-	capKeywords:    {what: "keywords past the first " + strconv.Itoa(meta.MaxKeywords) + " were left out", unit: "keywords", doc: true},
-	capUserDefined: {what: "user-defined properties past the first " + strconv.Itoa(meta.MaxUserDefined) + " were left out", unit: "properties", doc: true},
-	capSpaces:      {what: "spaces past " + strconv.Itoa(maxSpaces) + " asked for by one text:s were left out", unit: "spaces"},
-	capMacro:       {what: "the code of a module of macros past " + strconv.Itoa(style.MaxCode>>20) + " MiB was cut there", unit: "modules", doc: true},
+	capTableCols:    {what: "table cells past column " + strconv.Itoa(maxCols) + " were not read", unit: "cells"},
+	capTableRows:    {what: "repetitions of a table row past " + strconv.Itoa(maxRepeat) + " were not read", unit: "rows"},
+	capSheetCols:    {what: "cells past column " + strconv.Itoa(maxSheetCols) + " of the sheet were not read", unit: "cells"},
+	capSheetRows:    {what: "rows past row " + strconv.Itoa(maxSheetRows) + " of the sheet were not read", unit: "rows"},
+	capCellValue:    {what: "cell values longer than " + strconv.Itoa(maxValue) + " bytes were cut there", unit: "values"},
+	capCellFormula:  {what: "cell formulas longer than " + strconv.Itoa(maxValue) + " bytes were cut there", unit: "formulas"},
+	capFormula:      {what: "formula text longer than " + strconv.Itoa(maxFormula) + " bytes was cut there", unit: "formulas"},
+	capChildren:     {what: "embedded documents past the first " + strconv.Itoa(maxChildren) + " were neither extracted nor listed", unit: "documents", once: true},
+	capChartRows:    {what: "rows of a chart's table past " + strconv.Itoa(maxChartRows) + " were not read", unit: "rows"},
+	capChartCols:    {what: "cells of a chart's table past column " + strconv.Itoa(maxChartCols) + " were not read", unit: "cells"},
+	capChartCell:    {what: "cells of a chart's table longer than " + strconv.Itoa(maxFormula) + " bytes were cut there", unit: "cells"},
+	capControls:     {what: "form controls past the first " + strconv.Itoa(maxControls) + " were not read", unit: "controls"},
+	capOptions:      {what: "options of a form list past the first " + strconv.Itoa(maxOptions) + " were not read", unit: "options"},
+	capDropDown:     {what: "values of a drop-down field past the first " + strconv.Itoa(maxOptions) + " were not read", unit: "values"},
+	capValidations:  {what: "content validations past the first " + strconv.Itoa(maxValidations) + " were not read; the cells that use them have no choices note", unit: "validations", doc: true},
+	capLabel:        {what: "names and labels longer than " + strconv.Itoa(clean.MaxLabel) + " bytes were cut there", unit: "names or labels"},
+	capAddress:      {what: "addresses longer than 8192 bytes were cut there", unit: "addresses"},
+	capListIDs:      {what: "lists continue one whose identifier or style name was not remembered (past the first " + strconv.Itoa(maxListIDs) + "); their numbering starts again", unit: "lists"},
+	capPictures:     {what: gofastcore.DecodeLimitMessage("pictures were not read"), unit: "pictures", once: true},
+	capInline:       {what: "pictures held in the file in more than " + strconv.Itoa(maxInline>>20) + " MiB of base64 were not read", unit: "pictures", once: true},
+	capMetaValue:    {what: "metadata values longer than " + strconv.Itoa(meta.MaxValueBytes) + " bytes were cut there", unit: "values", doc: true},
+	capKeywords:     {what: "keywords past the first " + strconv.Itoa(meta.MaxKeywords) + " were left out", unit: "keywords", doc: true},
+	capUserDefined:  {what: "user-defined properties past the first " + strconv.Itoa(meta.MaxUserDefined) + " were left out", unit: "properties", doc: true},
+	capSpaces:       {what: "spaces past " + strconv.Itoa(maxSpaces) + " asked for by one text:s were left out", unit: "spaces"},
+	capMacro:        {what: "the code of a module of macros past " + strconv.Itoa(style.MaxCode>>20) + " MiB was cut there", unit: "modules", doc: true},
+	capMacroBudget:  {what: gofastcore.DecodeLimitMessage("the code of modules of macros was cut off there or not read"), unit: "modules", doc: true},
+	capScriptBudget: {what: gofastcore.DecodeLimitMessage("files of scripts were not read"), unit: "files", doc: true},
+	capScriptCode:   {what: "the code of a file of scripts past " + strconv.Itoa(style.MaxCode>>20) + " MiB was cut there", unit: "files", doc: true},
+	capModules:      {what: "modules of macros past the first " + strconv.Itoa(style.MaxModules) + " were not read", unit: "modules", doc: true},
+	capEvents:       {what: "event handlers past the first " + strconv.Itoa(style.MaxEvents) + " were counted and not given", unit: "event handlers", doc: true},
 }
 
 // Lost is what the bounds left out before the document's body was read
