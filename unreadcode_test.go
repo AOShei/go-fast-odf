@@ -9,8 +9,8 @@ import (
 
 // TestCodeNotRead: active content whose code is in the file and is not
 // read as text is counted in input.unread_content (severity warning), as
-// well as in input.active_content: a file of scripts in another language
-// (Scripts/), and a module of a Basic library whose code cannot be read
+// well as in input.active_content: a file of scripts (Scripts/) that is
+// not text, and a module of a Basic library whose code cannot be read
 // (its member encrypted with the password of its library, as LibreOffice
 // keeps the source of a library with a password, beside the compiled
 // code in <module>.bin; compiled code alone; no script:module). The
@@ -24,16 +24,16 @@ End Sub</script:module>`
 		members        []member
 		active, unread string
 	}{
-		{name: "script file", members: []member{{name: "Scripts/python/tool.py", data: "print(1)"}, {name: "Scripts/python/parcel-descriptor.xml", data: "<x/>"}},
-			active: "1 script file; none of it is run", unread: "1 script file"},
+		{name: "script file not text", members: []member{{name: "Scripts/java/Tool.class", data: "\xca\xfe\xba\xbe\x00\xff"}, {name: "Scripts/java/parcel-descriptor.xml", data: "<x/>"}},
+			active: "1 script file not read; none of it is run", unread: "1 script file"},
 		{name: "library with a password", members: []member{{name: "Basic/Lib/M.xml", data: module, encrypted: true}, {name: "Basic/Lib/M.bin", data: "\x00\x01compiled"}, {name: "Basic/Lib/script-lb.xml", data: "<x/>"}},
 			active: "1 macro module not read; none of it is run", unread: "1 macro module"},
 		{name: "compiled code alone", members: []member{{name: "Basic/Lib/M.bin", data: "\x00\x01compiled"}},
 			active: "1 macro module not read; none of it is run", unread: "1 macro module"},
 		{name: "no module element", members: []member{{name: "Basic/Lib/M.xml", data: `<?xml version="1.0" encoding="UTF-8"?><other/>`}},
 			active: "1 macro module not read; none of it is run", unread: "1 macro module"},
-		{name: "read and not read", members: []member{{name: "Basic/Lib/M.xml", data: module}, {name: "Basic/Other/N.xml", data: module, encrypted: true}, {name: "Scripts/js/a.js", data: "x()"}, {name: "Scripts/js/b.js", data: "y()"}},
-			active: "2 script files, 1 macro module (read as text into the stored part), 1 macro module not read; none of it is run", unread: "2 script files, 1 macro module"},
+		{name: "read and not read", members: []member{{name: "Basic/Lib/M.xml", data: module}, {name: "Basic/Other/N.xml", data: module, encrypted: true}, {name: "Scripts/js/a.js", data: "x()"}, {name: "Scripts/js/b.bin", data: "\xff\xfe"}, {name: "Scripts/js/c.bin", data: "\xff"}},
+			active: "2 script files not read, 1 macro module (read as text into the stored part), 1 macro module not read, 1 script file (read as text into the stored part); none of it is run", unread: "2 script files, 1 macro module"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -67,5 +67,66 @@ End Sub</script:module>`
 	if stored.Kind != gofastcore.PartStored || len(stored.Blocks) != 1 || !strings.HasPrefix(stored.Blocks[0].Text, "Sub Main\n' a comment") ||
 		len(stored.Blocks[0].Text) >= len(big)-200 {
 		t.Errorf("stored %d blocks", len(stored.Blocks))
+	}
+}
+
+// TestActiveAsText: what active content runs or does, where the file
+// writes it as text, is given as text: an event handler's event and
+// script address (or a slide action and its target) as a field note
+// after what it belongs to, or in the stored part for the document's
+// own; the macro a text:execute-macro field runs as a field note after
+// its paragraph; the code of a text:script kept in a member of the
+// package read from it, counted once. A library of macros linked from
+// another file is an outside reference, and an applet, whose code is
+// compiled, is counted in input.unread_content.
+func TestActiveAsText(t *testing.T) {
+	const script = ` xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" xmlns:ooo="http://openoffice.org/2004/office"`
+	content := `<?xml version="1.0" encoding="UTF-8"?><office:document-content` + namespaces + script + ` office:version="1.3">` +
+		`<office:scripts><office:script script:language="ooo:Basic"><ooo:libraries><ooo:library-linked ooo:name="Tools" xlink:href="$(INST)/share/basic/Tools/script.xlb/"/></ooo:libraries></office:script>` +
+		`<office:event-listeners><script:event-listener script:language="ooo:script" script:event-name="dom:load" xlink:href="vnd.sun.star.script:Standard.M.Open?language=Basic&amp;location=document"/>` +
+		`<presentation:event-listener script:event-name="dom:click" presentation:action="execute" xlink:href="/usr/bin/tool"/></office:event-listeners></office:scripts>` +
+		`<office:body><office:text>` +
+		`<text:p><text:execute-macro text:name="Standard.M.Run">Click</text:execute-macro> here</text:p>` +
+		`<text:p><text:a xlink:href="https://example.com/"><office:event-listeners><script:event-listener script:language="ooo:script" script:event-name="dom:mouseover" xlink:href="vnd.sun.star.script:Standard.M.Hover?language=Basic&amp;location=document"/></office:event-listeners>Link</text:a></text:p>` +
+		`<text:p>Run<text:script script:language="javascript" xlink:href="./Scripts/javascript/app.js"/></text:p>` +
+		`<text:p><draw:frame draw:name="A"><draw:applet draw:code="Clock.class" xlink:href="https://example.com/applets/"/></draw:frame></text:p>` +
+		`</office:text></office:body></office:document-content>`
+	data := pkg(t, textMIME, member{name: "content.xml", data: content}, member{name: "Scripts/javascript/app.js", data: "start();\n"})
+	doc := extract(t, data, nil)
+	b := body(t, doc)
+	check(t, b, `
+paragraph Click here
+note Standard.M.Run
+paragraph Link
+note dom:mouseover: vnd.sun.star.script:Standard.M.Hover?language=Basic&location=document
+paragraph Run`)
+	for _, i := range []int{1, 3} {
+		if a := b[i].Attrs; a[gofastcore.AttrNoteType] != gofastcore.NoteField || a[gofastcore.AttrStored] != gofastcore.StoredFieldCode || b[i].Loc.Length == 0 {
+			t.Errorf("block %d: %+v", i, b[i])
+		}
+	}
+	if b[1].Attrs[gofastcore.AttrField] != "execute-macro" || b[3].Attrs[gofastcore.AttrField] != "event-listener" {
+		t.Errorf("fields %q %q", b[1].Attrs[gofastcore.AttrField], b[3].Attrs[gofastcore.AttrField])
+	}
+	stored := doc.Parts[len(doc.Parts)-1]
+	var got []string
+	for _, sb := range stored.Blocks {
+		got = append(got, sb.Kind.String()+" "+sb.Text)
+		if sb.Loc.Path == "" || sb.Loc.Length == 0 {
+			t.Errorf("stored %q has no place: %+v", sb.Text, sb.Loc)
+		}
+	}
+	if want := "code start();|note dom:load: vnd.sun.star.script:Standard.M.Open?language=Basic&location=document|note dom:click: execute /usr/bin/tool"; strings.Join(got, "|") != want {
+		t.Errorf("stored %q, want %q", strings.Join(got, "|"), want)
+	}
+	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil ||
+		w.Message != "3 event handlers, 1 applet, 1 field that runs a macro, 1 linked macro library, 1 script (read as text into the stored part); none of it is run" {
+		t.Errorf("active %+v", w)
+	}
+	if w := warningOf(doc, gofastcore.WarnInputUnreadContent); w == nil || w.Message != "1 applet" {
+		t.Errorf("unread %+v", w)
+	}
+	if w := warningOf(doc, gofastcore.WarnInputExternalReference); w == nil || !strings.Contains(w.Message, "a linked macro library") {
+		t.Errorf("external %+v", w)
 	}
 }

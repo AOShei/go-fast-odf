@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-odf/internal/ns"
 	"github.com/go-fast-docs/go-fast-odf/internal/num"
@@ -252,12 +253,10 @@ type Set struct {
 	count     int
 	Truncated bool // more styles than MaxStyles; the rest were left out
 	Damaged   bool // a stream's styles could not be read to their end
-	// Modules are the modules of macros, and Events counts the event
-	// handlers, that office:scripts and office:event-listeners hold, in
+	// Active is what office:scripts and office:event-listeners hold, in
 	// styles.xml and before the body of content.xml (ReadActive).
-	Modules []Module
-	Events  int
-	flat    bool // the styles were read from a flat file
+	Active Active
+	flat   bool // the styles were read from a flat file
 
 	// The styles and list styles are made in slabs, kept with the set when
 	// it is reused (see Get). A slab is never grown in place, so that a
@@ -340,7 +339,7 @@ func (set *Set) Release() {
 	clear(set.masters)
 	set.outline = nil
 	set.count = 0
-	set.Truncated, set.Damaged, set.Modules, set.Events, set.flat = false, false, nil, 0, false
+	set.Truncated, set.Damaged, set.Active, set.flat = false, false, Active{}, false
 	set.styles.reset()
 	set.lists.reset()
 	set.chainBuf = set.chainBuf[:0]
@@ -475,9 +474,7 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				if sc == Styles {
 					member = "styles.xml"
 				}
-				m, e := ReadActive(s, set.Modules, member)
-				set.Modules = m
-				set.Events += e
+				ReadActive(s, &set.Active, member)
 			case "automatic-styles":
 				where = &set.auto[sc]
 			case "styles":
@@ -668,45 +665,72 @@ type Module struct {
 	// there.
 	Member         string
 	Offset, Length int64
+	// Href is where a linked library is (xlink:href).
+	Href string
 }
+
+// Event is an event handler (script:event-listener,
+// presentation:event-listener): the event, and what it runs or does, as
+// the file writes them ("dom:click: vnd.sun.star.script:Standard.M.Main?
+// language=Basic&location=document"), with the place of its element.
+type Event struct {
+	Element        string // its local name, event-listener
+	Text           string
+	Member         string // the stream its element is in, as Module.Member
+	Offset, Length int64
+	// LabelCuts and AddressCuts count the names and the addresses in
+	// Text cut at the length of a label or of an address.
+	LabelCuts, AddressCuts int
+}
+
+// Active is the active content of office:scripts and
+// office:event-listeners: the modules of macros and the event handlers,
+// in the order of the file, and those past the bounds on each, which are
+// not kept.
+type Active struct {
+	Modules                 []Module
+	Events                  []Event
+	ModulesPast, EventsPast int
+}
+
+// MaxEvents bounds the event handlers kept.
+const MaxEvents = 1 << 14
 
 // MaxCode bounds the code of one module of macros kept.
 const MaxCode = 16 << 20
 
-// maxModules bounds the modules of macros kept.
-const maxModules = 1 << 12
+// MaxModules bounds the modules of macros kept.
+const MaxModules = 1 << 12
 
 // ReadActive reads past the current element (office:scripts,
 // office:event-listeners) and returns the active content it holds: the
 // modules of macros, appended to modules (ooo:module in a flat file,
 // whose libraries are written there, and a library linked from another
 // file), and the number of event handlers (script:event-listener,
-// presentation:event-listener). member is the stream s reads, which a
-// module records with the bytes of its element.
-func ReadActive(s *xmlscan.Scanner, modules []Module, member string) ([]Module, int) {
-	events := 0
+// presentation:event-listener), appended to a. member is the stream s
+// reads, which a module and an event handler record with the bytes of
+// their element.
+func ReadActive(s *xmlscan.Scanner, a *Active, member string) {
 	library, language := "", ""
 	depth := s.Depth()
 	for {
 		at := s.Offset() // where the element of a Start token begins
 		k := s.Next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
-			return modules, events
+			return
 		}
 		if k != xmlscan.Start {
 			continue
 		}
 		switch string(s.Local()) {
 		case "event-listener":
-			events++
+			a.AddEvent(ReadEvent(s, at, member))
 		case "script":
 			language = anyAttr(s, "language")
 		case "library-embedded":
 			library = anyAttr(s, "name")
 		case "library-linked":
-			if len(modules) < maxModules {
-				modules = append(modules, Module{Name: anyAttr(s, "name"), Language: language, Linked: true})
-			}
+			a.addModule(Module{Name: anyAttr(s, "name"), Language: language, Linked: true, Href: anyAttr(s, "href")})
 		case "module":
 			m := Module{Library: library, Name: anyAttr(s, "name"), Language: language, Member: member, Offset: at}
 			mdepth := s.Depth()
@@ -724,11 +748,82 @@ func ReadActive(s *xmlscan.Scanner, modules []Module, member string) ([]Module, 
 				}
 			}
 			m.Length = max(s.Offset()-at, 0)
-			if len(modules) < maxModules {
-				modules = append(modules, m)
+			a.addModule(m)
+		}
+	}
+}
+
+func (a *Active) addModule(m Module) {
+	if len(a.Modules) >= MaxModules {
+		a.ModulesPast++
+		return
+	}
+	a.Modules = append(a.Modules, m)
+}
+
+// AddEvent keeps an event handler, or counts it past the bound.
+func (a *Active) AddEvent(e Event) {
+	if len(a.Events) >= MaxEvents {
+		a.EventsPast++
+		return
+	}
+	a.Events = append(a.Events, e)
+}
+
+// ReadEvent reads the event handler whose Start is current, which began
+// at at in member, to its end: the event (script:event-name) and what it
+// runs (xlink:href, else script:macro-name) or, on a slide, does
+// (presentation:action, with its xlink:href and the presentation:sound
+// it plays), as the file writes them.
+func ReadEvent(s *xmlscan.Scanner, at int64, member string) Event {
+	e := Event{Element: string(s.Local()), Member: member, Offset: at}
+	label := func(v string) string {
+		out, cut := clean.LabelCut(v)
+		if cut {
+			e.LabelCuts++
+		}
+		return out
+	}
+	address := func(v string) string {
+		out, cut := clean.AddressCut(v)
+		if cut {
+			e.AddressCuts++
+		}
+		return out
+	}
+	var what []string
+	if v := label(anyAttr(s, "action")); v != "" {
+		what = append(what, v)
+	}
+	if v := address(anyAttr(s, "href")); v != "" {
+		what = append(what, v)
+	} else if v := label(anyAttr(s, "macro-name")); v != "" {
+		what = append(what, v)
+	}
+	if v := label(anyAttr(s, "verb")); v != "" {
+		what = append(what, "verb "+v)
+	}
+	name := label(anyAttr(s, "event-name"))
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k == xmlscan.Start && string(s.Local()) == "sound" {
+			if v := address(anyAttr(s, "href")); v != "" {
+				what = append(what, "sound "+v)
 			}
 		}
 	}
+	e.Length = max(s.Offset()-at, 0)
+	e.Text = strings.Join(what, " ")
+	if name != "" && e.Text != "" {
+		e.Text = name + ": " + e.Text
+	} else if name != "" {
+		e.Text = name
+	}
+	return e
 }
 
 // anyAttr is the value of the attribute of the local name in any

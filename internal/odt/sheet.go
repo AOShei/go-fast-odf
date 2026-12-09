@@ -168,8 +168,7 @@ func (r *reader) ddeLinks() {
 			return
 		}
 		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "dde-source" {
-			r.act(ActDDE)
-			s.Skip()
+			r.dde(nil)
 		}
 	}
 }
@@ -473,8 +472,7 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 			s.Skip()
 		case space == ns.Office && local == "dde-source":
 			// A sheet linked to another program's data by DDE.
-			r.act(ActDDE)
-			s.Skip()
+			r.dde(&sh.extra)
 		case space == ns.Table && local == "shapes":
 			r.blocks(ctxt{}, &sh.extra)
 		case space == ns.Office && local == "forms":

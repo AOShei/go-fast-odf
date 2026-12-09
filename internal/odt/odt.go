@@ -153,6 +153,8 @@ type reader struct {
 	external    Refs
 	acts        Actives
 	bodyModules []style.Module      // modules of macros an office:scripts in the body holds
+	modulesPast int                 // modules past the bound on them, not kept
+	scriptsRead map[string]bool     // the members read as the code of a text:script
 	unread      []gofastcore.Unread // content not read, by kind, in the order met
 	validations map[string]validation
 	dbRanges    []dbRange // database ranges with a header row
@@ -240,7 +242,11 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		return nil, err
 	}
 	r.unplacedControls()
-	r.macros(append(set.Modules, r.bodyModules...))
+	// The event handlers of the document (in office:scripts) and of its
+	// styles, in the stored part.
+	r.events(set.Active.Events, set.Active.EventsPast, nil)
+	r.lost(capModules, int64(set.Active.ModulesPast+r.modulesPast))
+	r.macros(append(set.Active.Modules, r.bodyModules...))
 	// Said with those removed from the metadata, in one warning.
 	res.Removed = r.removed
 	// What the metadata and manifest lost, with what the body lost that
@@ -515,10 +521,10 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 			case "forms":
 				r.readForms()
 			case "event-listeners", "scripts":
-				r.countActive()
+				// A shape's or a text box's handlers, after its blocks.
+				r.countActive(dst)
 			case "dde-source":
-				r.act(ActDDE)
-				s.Skip()
+				r.dde(nil)
 			case "annotation":
 				r.annotation(c, dst)
 			default:
@@ -526,8 +532,7 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 			}
 		case ns.Script:
 			// An event handler outside office:event-listeners.
-			r.act(ActEvents)
-			s.Skip()
+			r.event(dst)
 		default:
 			r.blocks(c, dst)
 		}
@@ -563,7 +568,8 @@ func (r *reader) section(c ctxt, dst *[]gofastcore.Block) {
 				// A section that takes its content from another program
 				// by DDE: active content, as a DDE field is in the Word
 				// libraries (core's fieldcode), not an outside reference.
-				r.act(ActDDE)
+				r.dde(dst)
+				continue
 			case r.attr(ns.XLink, "href") != "":
 				r.external[RefSection]++
 			}
@@ -635,7 +641,7 @@ func (r *reader) ddeDecls() {
 			return
 		}
 		if k == xmlscan.Start && s.Space() == ns.Text && string(s.Local()) == "dde-connection-decl" {
-			r.act(ActDDE)
+			r.dde(nil)
 		}
 	}
 }

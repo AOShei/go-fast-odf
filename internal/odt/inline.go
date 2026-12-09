@@ -177,14 +177,13 @@ func (r *reader) inline(p *para, ru run, depth int) {
 			case "annotation-end":
 				s.Skip()
 			case "event-listeners":
-				r.countActive()
+				r.countActive(&p.after)
 			default:
 				r.inline(p, ru, s.Depth())
 			}
 		case ns.Script:
 			// An event handler outside office:event-listeners.
-			r.act(ActEvents)
-			s.Skip()
+			r.event(&p.after)
 		case ns.Presentation:
 			// The header, footer and date a drawn page names
 			// (presentation:header and the others).
@@ -302,8 +301,14 @@ func (r *reader) inlineText(p *para, ru run, local []byte) {
 		}
 		r.inline(p, ru, s.Depth())
 	case "execute-macro":
+		// A field that runs a macro when clicked: its text is in the
+		// paragraph, the macro it runs (text:name) a field note after it.
 		r.act(ActMacroField)
+		from, name := r.at, r.attrValue("name")
 		r.inline(p, ru, s.Depth())
+		if name != "" {
+			r.instruction(&p.after, "execute-macro", name, nil, r.member, from, s.Offset())
+		}
 	case "bookmark", "bookmark-start":
 		if p.t.Empty() && p.bookmark == "" {
 			p.bookmark = r.attr(ns.Text, "name")
@@ -336,8 +341,9 @@ func (r *reader) inlineText(p *para, ru run, local []byte) {
 // holds, which is never part of the text. Its code is active content,
 // read as data into the stored part (a code block, stored=macro, its
 // language as script:language gives it), as go-fast-html stores a
-// script's. A script whose code is in another file (xlink:href) is
-// active content and, outside the package, an outside reference
+// script's. A script whose code is in a member of the package
+// (xlink:href) is read from it the same way (scriptFile); one whose code
+// is outside the package is a linked script and an outside reference
 // ("a script", as go-fast-html names it).
 func (r *reader) script() {
 	s := &r.s
@@ -350,6 +356,7 @@ func (r *reader) script() {
 	if href != "" && odpkg.IsExternal(href) {
 		r.external[RefScript]++
 	}
+	member := strings.TrimPrefix(href, "./")
 	switch {
 	case strings.TrimSpace(code) != "":
 		r.act(ActScript)
@@ -357,6 +364,12 @@ func (r *reader) script() {
 			Loc: r.storedLoc(from)}
 		b.Language = r.label(lang)
 		r.emit(&r.userVars, b)
+	case href != "" && !odpkg.IsExternal(href) && !r.pkg.Flat() && r.pkg.Has(member):
+		if r.scriptsRead == nil {
+			r.scriptsRead = map[string]bool{}
+		}
+		r.scriptsRead[odpkg.Canonical(member)] = true
+		r.scriptFile(member, lang, ActScript)
 	case href != "":
 		r.act(ActLinkedScript)
 	}

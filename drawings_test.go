@@ -314,7 +314,12 @@ note Garden`)
 		if !hasWarning(doc, gofastcore.WarnInputActiveContent) {
 			t.Errorf("%s: no input.active_content", name)
 		}
-		check(t, body(t, doc), "paragraph Plan\nimage Site plan\nnote Run")
+		want := "paragraph Plan\nimage Site plan\nnote Run"
+		if name == "event handler" {
+			// The handler, what it runs, after the area it belongs to.
+			want += "\nnote dom:mouseover: vnd.sun.star.script:Standard.Module1.Main?language=Basic&location=document"
+		}
+		check(t, body(t, doc), want)
 	}
 }
 
