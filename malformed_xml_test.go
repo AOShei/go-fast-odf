@@ -68,3 +68,24 @@ func TestMalformedXMLIsSaidMoreRules(t *testing.T) {
 		t.Errorf("blocks %+v", got)
 	}
 }
+
+// An end tag's name is counted as its start tag's is (go-fast-core
+// v0.6.2): an element whose name breaks a rule of names is two places
+// where the file writes it. A comment left open at the end of a stream
+// is read to the end before the stream fails, so what it holds is
+// counted, however the stream comes in.
+func TestMalformedXMLIsSaidEndTags(t *testing.T) {
+	for _, c := range []struct{ body, want, text string }{
+		{`<text:p>x<text:a:b>y</text:a:b></text:p>`, `2 places break the rules of XML, read as written: 2 names with a colon out of place`, "xy"},
+		{`<text:p>x<a$b>y</a$b></text:p>`, `2 places break the rules of XML, read as written: 2 names holding characters names may not hold`, "xy"},
+		{"<text:p>x</text:p><!-- open \x01", `1 place breaks the rules of XML, read as written: 1 character XML does not allow (a control character, U+FFFE or U+FFFF)`, "x"},
+	} {
+		doc := extract(t, textDoc(t, "", c.body), nil)
+		if msgs, sevs := repairedOf(doc); len(msgs) != 1 || msgs[0] != c.want || sevs[0] != gofastcore.SeverityWarning {
+			t.Errorf("%q: input.repaired %q %v, want %q", c.body, msgs, sevs, c.want)
+		}
+		if got := body(t, doc); len(got) != 1 || got[0].Text != c.text {
+			t.Errorf("%q: blocks %+v", c.body, got)
+		}
+	}
+}
