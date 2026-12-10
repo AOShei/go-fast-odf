@@ -212,8 +212,9 @@ func (r *reader) inlineText(p *para, ru run, local []byte) {
 		inner.inline |= inlineStyle(own)
 		r.inline(p, inner, s.Depth())
 	case "a":
-		href := r.attr(ns.XLink, "href")
-		if isMacro(href) {
+		href, from := r.attr(ns.XLink, "href"), r.at
+		macro := isMacro(href)
+		if macro {
 			r.act(ActMacroLink)
 		}
 		inner := ru
@@ -226,6 +227,10 @@ func (r *reader) inlineText(p *para, ru run, local []byte) {
 			}
 		}
 		r.inline(p, inner, s.Depth())
+		if macro {
+			// What it runs, an action after the paragraph.
+			r.macroLink(&p.after, href, from)
+		}
 	case "s":
 		n := 1
 		if v, err := num.Atoi(strings.TrimSpace(r.attr(ns.Text, "c"))); err == nil && v > 0 {

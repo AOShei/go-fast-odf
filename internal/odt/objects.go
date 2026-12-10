@@ -15,6 +15,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-odf/internal/ns"
 	"github.com/go-fast-docs/go-fast-odf/internal/odpkg"
+	"github.com/go-fast-docs/go-fast-odf/internal/style"
 )
 
 // Media types of the sub-documents read here rather than handed on.
@@ -652,6 +653,20 @@ type control struct {
 	// placed nowhere record in the stored part.
 	loc  gofastcore.Location
 	from int64 // where its element begins
+	// link is what the control's address runs, where it runs a macro or
+	// script (isMacro), and events its event handlers, each an action
+	// given after its blocks (style.Event.Text empty where none).
+	link   style.Event
+	events []style.Event
+}
+
+// formLink is an element of office:forms, open, whose address runs a
+// macro or script: ctl the control it is, if it is one kept.
+type formLink struct {
+	href  string
+	from  int64
+	depth int
+	ctl   *control
 }
 
 // maxControls bounds the controls remembered.
@@ -663,37 +678,73 @@ const maxOptions = 1 << 12
 
 // readForms reads office:forms: the controls, by their id, for
 // draw:control elements to place.
+//
+// The event handlers of a control (office:event-listeners in its
+// element), and what its address runs where that runs a macro or script
+// (a button's xlink:href), are actions given after the control's blocks,
+// where it is placed or in the stored part; those of a form, and of a
+// control not kept, are given in the stored part.
 func (r *reader) readForms() {
 	s := &r.s
 	depth := s.Depth()
 	var cur *control
 	curDepth := 0
+	curKept := false
+	var links []formLink // open, the innermost last
 	for {
 		k := r.next()
+		for len(links) > 0 && (k == xmlscan.EOF || k == xmlscan.End && s.Depth() < links[len(links)-1].depth) {
+			// The element whose address runs a macro has ended.
+			l := links[len(links)-1]
+			links = links[:len(links)-1]
+			if v := r.address(l.href); v != "" {
+				e := style.Event{Text: "Action link: " + v, Member: r.member, Offset: l.from, Length: max(s.Offset()-l.from, 0)}
+				if l.ctl != nil {
+					l.ctl.link = e
+				} else {
+					r.giveEvents([]style.Event{e}, nil)
+				}
+			}
+		}
 		if cur != nil && (k == xmlscan.EOF || k == xmlscan.End && s.Depth() < curDepth) {
 			// The control's element has ended (or the stream, up to
 			// where it was read).
 			cur.loc = r.storedLoc(cur.from)
-			cur = nil
+			cur, curKept = nil, false
 		}
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
+		}
+		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "event-listeners" {
+			evs, past := r.readActive()
+			r.countEvents(evs, past)
+			if curKept {
+				r.holdEvents(cur, evs)
+			} else {
+				r.giveEvents(evs, nil)
+			}
+			continue
 		}
 		if k != xmlscan.Start || s.Space() != ns.Form {
 			continue
 		}
 		local := string(s.Local())
+		href := r.attr(ns.XLink, "href")
+		macro := isMacro(href)
 		switch local {
 		case "form", "connection-resource":
 			// Where a form sends its data, and the database it reads: each
 			// a place that refers outside, as go-fast-html counts a form's
-			// action.
-			if r.attr(ns.XLink, "href") != "" {
-				if local == "form" {
-					r.external[RefForm]++
-				} else {
-					r.external[RefDataSource]++
-				}
+			// action. A form whose address runs a macro or script sends
+			// nothing outside: it is active content.
+			switch {
+			case macro && local == "form":
+				r.act(ActMacroLink)
+				links = append(links, formLink{href: href, from: r.at, depth: s.Depth()})
+			case href != "" && local == "form":
+				r.external[RefForm]++
+			case href != "":
+				r.external[RefDataSource]++
 			}
 			continue
 		case "properties", "property", "list-property", "list-value":
@@ -718,6 +769,10 @@ func (r *reader) readForms() {
 				}
 			}
 			continue
+		}
+		if macro {
+			r.act(ActMacroLink)
+			links = append(links, formLink{href: href, from: r.at, depth: s.Depth()})
 		}
 		id := r.attr(ns.Form, "id")
 		if id == "" {
@@ -756,8 +811,37 @@ func (r *reader) readForms() {
 			r.controls[id] = c
 			r.controlOrder = append(r.controlOrder, id)
 		}
-		cur, curDepth = c, s.Depth()
+		// A control whose id another took first is not given: what it
+		// runs is given in the stored part.
+		cur, curDepth, curKept = c, s.Depth(), r.controls[id] == c
+		if macro && curKept {
+			links[len(links)-1].ctl = c
+		}
 	}
+}
+
+// holdEvents keeps the event handlers of a control, counted, to give
+// after its blocks; past style.MaxEvents held for all the controls, they
+// are counted in limit.exceeded and not given.
+func (r *reader) holdEvents(ctl *control, evs []style.Event) {
+	for _, e := range evs {
+		if r.heldEvents >= style.MaxEvents {
+			r.lost(capEvents, 1)
+			continue
+		}
+		r.heldEvents++
+		ctl.events = append(ctl.events, e)
+	}
+}
+
+// controlActions gives what a control runs, its address's and its event
+// handlers' actions (readForms), after its blocks: in dst, or in the
+// stored part where dst is nil.
+func (r *reader) controlActions(ctl *control, dst *[]gofastcore.Block) {
+	if ctl.link.Text != "" {
+		r.giveEvents([]style.Event{ctl.link}, dst)
+	}
+	r.giveEvents(ctl.events, dst)
 }
 
 // text is what a control holds: its label and its value.
@@ -782,6 +866,7 @@ func (r *reader) placeControl(c ctxt, dst *[]gofastcore.Block) {
 	}
 	ctl.used = true
 	r.controlBlocks(ctl, c.hidden, dst, false)
+	r.controlActions(ctl, dst)
 }
 
 // controlBlocks writes a control's blocks. The value of a hidden control
@@ -827,5 +912,6 @@ func (r *reader) unplacedControls() {
 			b.Loc = ctl.loc
 			r.userVars = append(r.userVars, b)
 		}
+		r.controlActions(ctl, nil)
 	}
 }

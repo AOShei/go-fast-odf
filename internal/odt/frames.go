@@ -101,7 +101,8 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 		}
 	case "a":
 		href := r.attr(ns.XLink, "href")
-		if isMacro(href) {
+		macro := isMacro(href)
+		if macro {
 			r.act(ActMacroLink)
 		}
 		// A picture in the link links where it goes (Image.Href), with
@@ -110,6 +111,10 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 			c.link = l
 		}
 		r.drawChildren(c, dst)
+		if macro {
+			// What it runs, an action after the drawings in it.
+			r.macroLink(dst, href, from)
+		}
 	case "g":
 		if r.page != nil {
 			r.groupInOrder(c, dst)
@@ -445,8 +450,9 @@ func (r *reader) imageMap(dst *[]gofastcore.Block) {
 			s.Skip()
 			continue
 		}
-		href := r.attr(ns.XLink, "href")
-		if isMacro(href) {
+		href, from := r.attr(ns.XLink, "href"), r.at
+		macro := isMacro(href)
+		if macro {
 			r.act(ActMacroLink)
 		}
 		link := ""
@@ -454,6 +460,10 @@ func (r *reader) imageMap(dst *[]gofastcore.Block) {
 			link = r.address(href)
 		}
 		r.area(link, dst)
+		if macro {
+			// What it runs, an action after the area's notes.
+			r.macroLink(dst, href, from)
+		}
 	}
 }
 
@@ -771,7 +781,7 @@ func (r *reader) masterPages(part *gofastcore.Part) (headers, footers []gofastco
 					if b = furnitureTable(b, kind); b.Text == "" {
 						continue
 					}
-				case b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote && b.Kind != gofastcore.KindThematicBreak:
+				case b.Image == nil && !apart(&b) && b.Kind != gofastcore.KindThematicBreak:
 					b.MarkerInText()
 					b.Kind, b.Level, b.Ordered = kind, 0, false
 					delete(b.Attrs, gofastcore.AttrStyle) // the kind is the place's, not the style's

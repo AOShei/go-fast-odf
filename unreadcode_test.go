@@ -71,10 +71,11 @@ End Sub</script:module>`
 }
 
 // TestActiveAsText: what active content runs or does, where the file
-// writes it as text, is given as text: an event handler's event and
-// script address (or a slide action and its target) as a field note
-// after what it belongs to, or in the stored part for the document's
-// own; the macro a text:execute-macro field runs as a field note after
+// writes it as text, is given as text: an event handler's script address
+// (or a slide action and its target) and its event as a macro code block
+// of a line after what it belongs to, or in the stored part for the
+// document's own; the macro a text:execute-macro field runs as a field
+// note after
 // its paragraph; the code of a text:script kept in a member of the
 // package read from it, counted once. A library of macros linked from
 // another file is an outside reference, and an applet, whose code is
@@ -98,15 +99,16 @@ func TestActiveAsText(t *testing.T) {
 paragraph Click here
 note Standard.M.Run
 paragraph Link
-note dom:mouseover: vnd.sun.star.script:Standard.M.Hover?language=Basic&location=document
+code Action run macro: vnd.sun.star.script:Standard.M.Hover?language=Basic&location=document (on dom:mouseover)
 paragraph Run`)
-	for _, i := range []int{1, 3} {
-		if a := b[i].Attrs; a[gofastcore.AttrNoteType] != gofastcore.NoteField || a[gofastcore.AttrStored] != gofastcore.StoredFieldCode || b[i].Loc.Length == 0 {
-			t.Errorf("block %d: %+v", i, b[i])
-		}
+	if a := b[1].Attrs; a[gofastcore.AttrNoteType] != gofastcore.NoteField || a[gofastcore.AttrStored] != gofastcore.StoredFieldCode || b[1].Loc.Length == 0 {
+		t.Errorf("block 1: %+v", b[1])
 	}
-	if b[1].Attrs[gofastcore.AttrField] != "execute-macro" || b[3].Attrs[gofastcore.AttrField] != "event-listener" {
-		t.Errorf("fields %q %q", b[1].Attrs[gofastcore.AttrField], b[3].Attrs[gofastcore.AttrField])
+	if b[1].Attrs[gofastcore.AttrField] != "execute-macro" {
+		t.Errorf("field %q", b[1].Attrs[gofastcore.AttrField])
+	}
+	if a := b[3].Attrs; len(a) != 1 || a[gofastcore.AttrStored] != gofastcore.StoredMacro || b[3].Language != "" || b[3].Loc.Length == 0 {
+		t.Errorf("block 3: %+v", b[3])
 	}
 	stored := doc.Parts[len(doc.Parts)-1]
 	var got []string
@@ -116,11 +118,11 @@ paragraph Run`)
 			t.Errorf("stored %q has no place: %+v", sb.Text, sb.Loc)
 		}
 	}
-	if want := "code start();|note dom:load: vnd.sun.star.script:Standard.M.Open?language=Basic&location=document|note dom:click: execute /usr/bin/tool"; strings.Join(got, "|") != want {
+	if want := "code start();|code Action run macro: vnd.sun.star.script:Standard.M.Open?language=Basic&location=document (on dom:load)|code Action execute: /usr/bin/tool (on dom:click)"; strings.Join(got, "|") != want {
 		t.Errorf("stored %q, want %q", strings.Join(got, "|"), want)
 	}
 	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil ||
-		w.Message != "3 event handlers, 1 applet, 1 field that runs a macro, 1 linked macro library, 1 script (read as text into the stored part); none of it is run" {
+		w.Message != "3 event handlers (read as text into the stored part), 1 applet, 1 field that runs a macro, 1 linked macro library, 1 script (read as text into the stored part); none of it is run" {
 		t.Errorf("active %+v", w)
 	}
 	if w := warningOf(doc, gofastcore.WarnInputUnreadContent); w == nil || w.Message != "1 applet" {

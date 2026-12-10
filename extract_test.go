@@ -131,7 +131,7 @@ End Sub
 	// a Basic module's code is read into the stored part, as
 	// go-fast-ooxml reads a VBA module's.
 	if w := warningOf(doc, gofastcore.WarnInputActiveContent); w == nil || w.Severity != gofastcore.SeverityInfo ||
-		w.Message != "1 link that runs a macro or script, 1 macro module (read as text into the stored part), 1 script file (read as text into the stored part); none of it is run" {
+		w.Message != "1 link that runs a macro or script (read as text into the stored part), 1 macro module (read as text into the stored part), 1 script file (read as text into the stored part); none of it is run" {
 		t.Errorf("active content warning %+v", w)
 	}
 	stored := doc.Parts[len(doc.Parts)-1]
@@ -160,8 +160,8 @@ func TestLigaturesAndSpans(t *testing.T) {
 
 // TestFrameEventListeners: event handlers of a frame (office:event-listeners
 // in draw:frame) are active content, as those elsewhere in the document
-// are, each given as a field note after the frame's blocks; an empty list
-// of handlers is not.
+// are, each given as a macro code block of a line after the frame's
+// blocks; an empty list of handlers is not.
 func TestFrameEventListeners(t *testing.T) {
 	const listener = `<script:event-listener xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" script:language="ooo:script" script:event-name="dom:click" xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"/>`
 	for _, tc := range []struct {
@@ -180,7 +180,7 @@ func TestFrameEventListeners(t *testing.T) {
 			}
 			want := "paragraph Logo\nimage"
 			if tc.want {
-				want += "\nnote dom:click: vnd.sun.star.script:Standard.Module1.Main?language=Basic&location=document"
+				want += "\ncode Action run macro: vnd.sun.star.script:Standard.Module1.Main?language=Basic&location=document (on dom:click)"
 			}
 			check(t, body(t, doc), want)
 		})
