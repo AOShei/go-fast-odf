@@ -39,11 +39,12 @@ func TestFormulaNoValue(t *testing.T) {
 }
 
 // Text a master page shows of its own is given on every slide that uses
-// it and shows its objects; a hidden slide's copy is hidden with it; its
-// title and outline placeholders are not content. Its page-number
-// placeholder shows each slide's number, on a slide that does not show
-// the master's objects too, and its footer placeholder shows the footer
-// the slide names (none here).
+// it; a hidden slide's copy is hidden with it, and so is the copy on a
+// slide that does not show its master's objects (A15); its title and
+// outline placeholders are not content. Its page-number placeholder
+// shows each slide's number, on a slide that does not show the master's
+// objects too, and its footer placeholder shows the footer the slide
+// names (none here).
 func TestMasterPageText(t *testing.T) {
 	auto := `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`
 	hidden := `<style:style style:name="dp-hidden" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="hidden"/></style:style>` +
@@ -94,6 +95,8 @@ note notes three`)
 	check(t, doc.Parts[3].Blocks, `
 paragraph four
 footer 4
+header{hidden} Confidential
+footer{hidden} ACME Ltd
 note notes four`)
 	if err := doc.Validate(); err != nil {
 		t.Error(err)
