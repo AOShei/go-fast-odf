@@ -137,12 +137,7 @@ func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
 		p.cuts = map[string]xmlscan.Stats{}
 	}
 	c := p.cuts[name]
-	c.AttrsCut = max(c.AttrsCut, st.AttrsCut)
-	c.ValuesCut = max(c.ValuesCut, st.ValuesCut)
-	c.NamesCut = max(c.NamesCut, st.NamesCut)
-	c.BindingsCut = max(c.BindingsCut, st.BindingsCut)
-	c.EntitiesCut = max(c.EntitiesCut, st.EntitiesCut)
-	c.Flattened = max(c.Flattened, st.Flattened)
+	c.MostCuts(st) // every count Cuts adds up, those a later core adds too
 	c.Malformed.Most(&st.Malformed)
 	p.cuts[name] = c
 }
@@ -155,12 +150,7 @@ func (p *Package) Cuts() xmlscan.Stats {
 	defer p.cutMu.Unlock()
 	var all xmlscan.Stats
 	for _, c := range p.cuts {
-		all.AttrsCut += c.AttrsCut
-		all.ValuesCut += c.ValuesCut
-		all.NamesCut += c.NamesCut
-		all.BindingsCut += c.BindingsCut
-		all.EntitiesCut += c.EntitiesCut
-		all.Flattened += c.Flattened
+		all.AddCuts(&c)
 		all.Malformed.Add(&c.Malformed)
 	}
 	return all
