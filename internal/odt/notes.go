@@ -33,7 +33,7 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 		// One paragraph with no label and no reasons of its own (most
 		// cells): its text as it is.
 		b := &blocks[0]
-		if b.Table == nil && b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote &&
+		if b.Table == nil && b.Image == nil && !apart(b) &&
 			!(b.Kind == gofastcore.KindThematicBreak && keepBreaks) && b.Marker == "" && len(b.Spans) == 0 && b.DisplayWhole() == 0 {
 			r.budget.Return(cost(b))
 			return b.Text, nil, 0, nil
@@ -48,7 +48,7 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 		switch {
 		case b.Table != nil:
 			lines.AddTable(b.Table, b.DisplayWhole())
-		case b.Image != nil, b.Kind == gofastcore.KindNote, b.Kind == gofastcore.KindFootnote,
+		case b.Image != nil, apart(b),
 			b.Kind == gofastcore.KindThematicBreak && keepBreaks:
 			rest = append(rest, *b)
 		default:

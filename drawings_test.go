@@ -261,7 +261,8 @@ note Sign here.`)
 // after the picture, a description repeating the title given once; an
 // area's address is an ordinary hyperlink, not an external reference,
 // unless it runs a macro, which is active content, as are an area's
-// event handlers.
+// event handlers: what each runs is a macro code block after the area's
+// notes.
 func TestImageMap(t *testing.T) {
 	const script = `xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0"`
 	area := func(kind, attrs, inner string) string {
@@ -314,10 +315,11 @@ note Garden`)
 		if !hasWarning(doc, gofastcore.WarnInputActiveContent) {
 			t.Errorf("%s: no input.active_content", name)
 		}
-		want := "paragraph Plan\nimage Site plan\nnote Run"
+		// What the address or the handler runs, an action after the
+		// area it belongs to.
+		want := "paragraph Plan\nimage Site plan\nnote Run\ncode Action link: vnd.sun.star.script:Standard.Module1.Main?language=Basic&location=document"
 		if name == "event handler" {
-			// The handler, what it runs, after the area it belongs to.
-			want += "\nnote dom:mouseover: vnd.sun.star.script:Standard.Module1.Main?language=Basic&location=document"
+			want = "paragraph Plan\nimage Site plan\nnote Run\ncode Action run macro: vnd.sun.star.script:Standard.Module1.Main?language=Basic&location=document (on dom:mouseover)"
 		}
 		check(t, body(t, doc), want)
 	}

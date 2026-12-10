@@ -670,11 +670,18 @@ type Module struct {
 }
 
 // Event is an event handler (script:event-listener,
-// presentation:event-listener): the event, and what it runs or does, as
-// the file writes them ("dom:click: vnd.sun.star.script:Standard.M.Main?
-// language=Basic&location=document"), with the place of its element.
+// presentation:event-listener) with the place of its element. Text is
+// what it runs or does, as a line of a macro code block in go-fast-msbin's
+// shape, the event last: "Action run macro: <target> (on <event>)" for a
+// script:event-listener, its target the xlink:href or else the
+// script:macro-name ("Action run macro:
+// vnd.sun.star.script:Standard.M.Main?language=Basic&location=document
+// (on dom:click)"); for a presentation:event-listener "Action " and its
+// presentation:action as the file writes it, then what it names
+// ("Action show: #two (on dom:click)", "Action execute: /usr/bin/tool",
+// "Action verb: 1", "Action sound: bell.wav", "Action next-page"). Text
+// is empty for one that names neither an event nor anything it does.
 type Event struct {
-	Element        string // its local name, event-listener
 	Text           string
 	Member         string // the stream its element is in, as Module.Member
 	Offset, Length int64
@@ -773,10 +780,11 @@ func (a *Active) AddEvent(e Event) {
 // ReadEvent reads the event handler whose Start is current, which began
 // at at in member, to its end: the event (script:event-name) and what it
 // runs (xlink:href, else script:macro-name) or, on a slide, does
-// (presentation:action, with its xlink:href and the presentation:sound
-// it plays), as the file writes them.
+// (presentation:action, with its xlink:href, presentation:verb and the
+// presentation:sound it plays), as the file writes them, in the line
+// Event.Text describes.
 func ReadEvent(s *xmlscan.Scanner, at int64, member string) Event {
-	e := Event{Element: string(s.Local()), Member: member, Offset: at}
+	e := Event{Member: member, Offset: at}
 	label := func(v string) string {
 		out, cut := clean.LabelCut(v)
 		if cut {
@@ -791,17 +799,28 @@ func ReadEvent(s *xmlscan.Scanner, at int64, member string) Event {
 		}
 		return out
 	}
-	var what []string
-	if v := label(anyAttr(s, "action")); v != "" {
-		what = append(what, v)
+	// What it does: a script's "run macro", a slide's action as written.
+	did := ""
+	if s.Space() == ns.Script {
+		did = "run macro"
 	}
+	action := label(anyAttr(s, "action"))
+	if did == "" {
+		did = action
+	}
+	// What it names, each the action's own target bare ("Action verb:
+	// 1"), any other with its kind ("Action show: #two verb 1").
+	var what []string
 	if v := address(anyAttr(s, "href")); v != "" {
 		what = append(what, v)
 	} else if v := label(anyAttr(s, "macro-name")); v != "" {
 		what = append(what, v)
 	}
 	if v := label(anyAttr(s, "verb")); v != "" {
-		what = append(what, "verb "+v)
+		if action != "verb" {
+			v = "verb " + v
+		}
+		what = append(what, v)
 	}
 	name := label(anyAttr(s, "event-name"))
 	depth := s.Depth()
@@ -812,17 +831,29 @@ func ReadEvent(s *xmlscan.Scanner, at int64, member string) Event {
 		}
 		if k == xmlscan.Start && string(s.Local()) == "sound" {
 			if v := address(anyAttr(s, "href")); v != "" {
-				what = append(what, "sound "+v)
+				if action != "sound" || len(what) > 0 {
+					v = "sound " + v
+				}
+				what = append(what, v)
 			}
 		}
 	}
 	e.Length = max(s.Offset()-at, 0)
-	e.Text = strings.Join(what, " ")
-	if name != "" && e.Text != "" {
-		e.Text = name + ": " + e.Text
-	} else if name != "" {
-		e.Text = name
+	if name == "" && action == "" && len(what) == 0 {
+		return e
 	}
+	var b strings.Builder
+	b.WriteString("Action")
+	if did != "" {
+		b.WriteString(" " + did)
+	}
+	if len(what) > 0 {
+		b.WriteString(": " + strings.Join(what, " "))
+	}
+	if name != "" {
+		b.WriteString(" (on " + name + ")")
+	}
+	e.Text = b.String()
 	return e
 }
 

@@ -177,6 +177,7 @@ type reader struct {
 	children     []*gofastcore.Document
 	controls     map[string]*control
 	controlOrder []string
+	heldEvents   int // the event handlers controls hold (holdEvents)
 	tick         int
 }
 

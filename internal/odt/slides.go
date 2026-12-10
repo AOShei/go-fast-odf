@@ -294,7 +294,7 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 			r.drawing(c, &it.blocks)
 			for i := range it.blocks {
 				b := &it.blocks[i]
-				if b.Table != nil || b.Image != nil || b.Kind == gofastcore.KindNote || b.Kind == gofastcore.KindFootnote {
+				if b.Table != nil || b.Image != nil || apart(b) {
 					continue
 				}
 				switch class {
@@ -427,7 +427,7 @@ func (r *reader) notesPage(n int, use *slideUse) []gofastcore.Block {
 			// A break in the notes is not one in the document.
 			r.budget.Return(cost(&b))
 			continue
-		case b.Table == nil && b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote:
+		case b.Table == nil && b.Image == nil && !apart(&b):
 			// A list item's label is not given, as go-fast-ooxml gives a
 			// paragraph of speaker notes: its text, with its formatting.
 			r.budget.Return(int64(len(b.Marker)))
@@ -455,7 +455,7 @@ func furniture(blocks []gofastcore.Block, kind gofastcore.Kind) []gofastcore.Blo
 			if b = furnitureTable(b, kind); b.Text == "" {
 				continue
 			}
-		case b.Image == nil && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote:
+		case b.Image == nil && !apart(&b):
 			markerInText(&b)
 			b.Kind, b.Level = kind, 0
 			delete(b.Attrs, gofastcore.AttrStyle)
@@ -965,7 +965,7 @@ func byPlace(blocks []gofastcore.Block, h float64) {
 	}
 	for i := range blocks {
 		b := &blocks[i]
-		if b.Table != nil || b.Image != nil || b.Kind == gofastcore.KindNote || b.Kind == gofastcore.KindFootnote {
+		if b.Table != nil || b.Image != nil || apart(b) {
 			continue
 		}
 		markerInText(b)

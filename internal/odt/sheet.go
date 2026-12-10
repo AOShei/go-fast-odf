@@ -264,7 +264,9 @@ func cellAddr(a string) (sheet string, row, col int, ok bool) {
 const maxValidations = 1 << 14
 
 // readValidations reads table:content-validations: the lists of values
-// cells offer.
+// cells offer, and the event handlers of the macros a validation runs
+// when a cell is given a value it does not allow (table:error-macro), in
+// the stored part.
 func (r *reader) readValidations() {
 	s := &r.s
 	depth := s.Depth()
@@ -272,6 +274,10 @@ func (r *reader) readValidations() {
 		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
+		}
+		if k == xmlscan.Start && s.Space() == ns.Office && string(s.Local()) == "event-listeners" {
+			r.countActive(nil)
+			continue
 		}
 		if k != xmlscan.Start || s.Space() != ns.Table || string(s.Local()) != "content-validation" {
 			continue
@@ -284,7 +290,6 @@ func (r *reader) readValidations() {
 				r.lost(capValidations, 1)
 			}
 		}
-		s.Skip()
 	}
 }
 
@@ -477,6 +482,10 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 			r.blocks(ctxt{}, &sh.extra)
 		case space == ns.Office && local == "forms":
 			r.readForms()
+		case space == ns.Office && local == "event-listeners":
+			// The sheet's own event handlers (when it is selected,
+			// changed, calculated), after its blocks.
+			r.countActive(&sh.extra)
 		default:
 			s.Skip()
 		}
