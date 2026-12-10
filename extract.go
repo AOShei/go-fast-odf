@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-odf/internal/meta"
 	"github.com/go-fast-docs/go-fast-odf/internal/odpkg"
 	"github.com/go-fast-docs/go-fast-odf/internal/odt"
@@ -314,12 +315,17 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		return nil, wrap(err)
 	}
 	// What the bounds of the XML scanner cut, over every stream read, in
-	// one warning: core's README asks that any such cut be said. So is
-	// what it read past that breaks a rule of XML, kept as written, in
-	// the document's one input.repaired warning.
+	// one warning: core's README asks that any such cut be said. So are
+	// the document type declarations with an internal subset it passed
+	// over unread (one out of place: inside or after the root element, or
+	// after another) and what it read past that breaks a rule of XML,
+	// kept as written, in the document's one input.repaired warning.
 	st := pkg.Cuts()
 	if st.Cuts() > 0 {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, st.CutMessage())
+	}
+	if msg := xmlscan.InternalSubsetMessage(st.InternalSubsets); msg != "" {
+		repaired(doc, msg)
 	}
 	if msg := st.Malformed.Message(); msg != "" {
 		repaired(doc, msg)
