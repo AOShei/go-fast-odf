@@ -117,13 +117,15 @@ type Package struct {
 }
 
 // NoteCuts records what the bounds of the scanner that read the named
-// stream cut (xmlscan.Stats.Cuts), and what it read past that breaks a
-// rule of XML (xmlscan.Stats.Malformed), as far as it read. A stream read
-// more than once (styles.xml; every stream of a flat file, which is one
-// XML document) counts once: each count is the largest any reading of the
-// stream found.
+// stream cut (xmlscan.Stats.Cuts), what it read past that breaks a rule
+// of XML (xmlscan.Stats.Malformed), and the document type declarations
+// with an internal subset it passed over unread (xmlscan.Stats.
+// InternalSubsets: one out of place, inside or after the root element or
+// after another), as far as it read. A stream read more than once
+// (styles.xml; every stream of a flat file, which is one XML document)
+// counts once: each count is the largest any reading of the stream found.
 func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
-	if st.Cuts() == 0 && st.Malformed.Total() == 0 {
+	if st.Cuts() == 0 && st.Malformed.Total() == 0 && st.InternalSubsets == 0 {
 		return
 	}
 	if p.flat != nil {
@@ -139,12 +141,15 @@ func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
 	c := p.cuts[name]
 	c.MostCuts(st) // every count Cuts adds up, those a later core adds too
 	c.Malformed.Most(&st.Malformed)
+	c.InternalSubsets = max(c.InternalSubsets, st.InternalSubsets)
 	p.cuts[name] = c
 }
 
 // Cuts returns what the scanner's bounds cut over all the streams read,
-// as NoteCuts recorded it: its Cuts and CutMessage say it; and what breaks
-// a rule of XML, which its Malformed.Message says.
+// as NoteCuts recorded it: its Cuts and CutMessage say it; what breaks a
+// rule of XML, which its Malformed.Message says; and the document type
+// declarations with an internal subset passed over, InternalSubsets,
+// which xmlscan.InternalSubsetMessage says.
 func (p *Package) Cuts() xmlscan.Stats {
 	p.cutMu.Lock()
 	defer p.cutMu.Unlock()
@@ -152,6 +157,7 @@ func (p *Package) Cuts() xmlscan.Stats {
 	for _, c := range p.cuts {
 		all.AddCuts(&c)
 		all.Malformed.Add(&c.Malformed)
+		all.InternalSubsets += c.InternalSubsets
 	}
 	return all
 }
