@@ -2,6 +2,7 @@ package gofastodf
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -44,7 +45,8 @@ func TestFormulaNoValue(t *testing.T) {
 // outline placeholders are not content. Its page-number placeholder
 // shows each slide's number, on a slide that does not show the master's
 // objects too, and its footer placeholder shows the footer the slide
-// names (none here).
+// names (none here). A master page no slide uses is not read, but in
+// the stored part with Options.UnusedMasters (A15).
 func TestMasterPageText(t *testing.T) {
 	auto := `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`
 	hidden := `<style:style style:name="dp-hidden" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="hidden"/></style:style>` +
@@ -100,6 +102,16 @@ footer{hidden} ACME Ltd
 note notes four`)
 	if err := doc.Validate(); err != nil {
 		t.Error(err)
+	}
+	on := extract(t, data, &gofastcore.Options{UnusedMasters: true})
+	if len(on.Parts) != 5 {
+		t.Fatalf("with UnusedMasters: %d parts", len(on.Parts))
+	}
+	check(t, on.Parts[4].Blocks, "header Never shown")
+	for i := range 4 {
+		if !reflect.DeepEqual(on.Parts[i], doc.Parts[i]) {
+			t.Errorf("with UnusedMasters, slide %d: %+v", i+1, on.Parts[i])
+		}
 	}
 }
 

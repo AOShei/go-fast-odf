@@ -141,6 +141,10 @@ type reader struct {
 	// onHandout: the handout master is being read (handoutMaster), as a
 	// notes master is, with inNotes.
 	onHandout bool
+	// storing: a master page no slide or page uses is being read for
+	// the stored part (storedMaster): its fields keep what the file
+	// writes in them, and its notes master's own text is charged once.
+	storing bool
 	// handout is what the handout master puts on the first slide
 	// (handoutMaster), if it has been read.
 	handout *handoutPage
@@ -278,6 +282,10 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		// What the file keeps and shows nowhere, with no reason: it is
 		// where it came from that this part records.
 		st := &gofastcore.Part{Kind: gofastcore.PartStored, Number: len(res.Parts) + 1, Blocks: r.userVars}
+		// Pictures alone (a master page's no slide uses) are image_only.
+		if !slices.ContainsFunc(st.Blocks, func(b gofastcore.Block) bool { return b.Kind != gofastcore.KindImage }) {
+			st.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartImageOnly, "")
+		}
 		st.Finish()
 		res.Stored = st
 	}
