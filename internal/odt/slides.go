@@ -541,8 +541,8 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 			want[u.master] = i
 		}
 	}
-	if len(want) == 0 && (r.pages || !r.pkg.Has("styles.xml")) {
-		return
+	if len(parts) == 0 || len(want) == 0 && (r.pages || !r.pkg.Has("styles.xml")) {
+		return // no slide, nothing for a handout master to follow
 	}
 	// The masters are in another stream (or earlier in a flat file):
 	// read with a scanner of their own.

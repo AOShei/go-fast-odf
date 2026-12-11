@@ -229,3 +229,17 @@ func TestNotesFrameActions(t *testing.T) {
 	}
 	check(t, doc.Parts[0].Blocks, "paragraph One\nnote Say one.\ncode Action next-page (on dom:click)")
 }
+
+// A presentation with no slide and a styles.xml is read, with the one
+// part a presentation with none has: no handout master to give after a
+// first slide (looking for one read past the end of the slides).
+func TestNoSlidesWithMasters(t *testing.T) {
+	master := `<style:master-page style:name="M" style:page-layout-name="PM1">` +
+		`<draw:frame svg:x="1cm" svg:y="0.5cm" svg:width="8cm" svg:height="1cm"><draw:text-box><text:p>Top</text:p></draw:text-box></draw:frame></style:master-page>`
+	handout := `<style:handout-master style:page-layout-name="PM1"><draw:custom-shape svg:x="0cm" svg:y="18cm" svg:width="8cm" svg:height="1cm"><text:p>Handout</text:p></draw:custom-shape></style:handout-master>`
+	styles := stylesXML("", `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`, handout+master)
+	doc := extract(t, bodyDoc(t, slideMIME, "", `<office:presentation></office:presentation>`, member{name: "styles.xml", data: styles}), nil)
+	if len(doc.Parts) != 1 || len(doc.Parts[0].Blocks) != 0 {
+		t.Errorf("parts %+v", doc.Parts)
+	}
+}
