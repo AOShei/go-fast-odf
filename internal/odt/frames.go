@@ -46,7 +46,9 @@ var mimeByExt = map[string]string{
 // shapes of a group are read in the order core's order puts them in.
 func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
-	start := len(*dst)
+	start := len(*dst) // dst is not spilled (r.spill) until it returns
+	r.holding++
+	defer func() { r.holding-- }()
 	from := r.at
 	kids := len(r.children)
 	defer func() {
