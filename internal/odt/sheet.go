@@ -434,6 +434,11 @@ func (r *reader) sheet(n int) gofastcore.Part {
 // sheetBody reads the children of a table or of a group of rows or
 // columns.
 func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
+	if !r.enter() {
+		r.flatSheetRows(sh, row)
+		return
+	}
+	defer r.leave()
 	s := &r.s
 	depth := s.Depth()
 	for {
@@ -447,16 +452,7 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 		space, local := s.Space(), string(s.Local())
 		switch {
 		case space == ns.Table && local == "table-column":
-			n := repeat(r.attr(ns.Table, "number-columns-repeated"))
-			from := 0
-			if len(sh.cols) > 0 {
-				from = sh.cols[len(sh.cols)-1].to + 1
-			}
-			if from < maxSheetCols {
-				sh.cols = append(sh.cols, span{from: from, to: min(from+n, maxSheetCols) - 1,
-					hidden: visibility(r.attr(ns.Table, "visibility")), style: r.attr(ns.Table, "default-cell-style-name")})
-			}
-			s.Skip()
+			r.sheetColumn(sh)
 		case space == ns.Table && local == "table-row":
 			r.sheetRow(sh, row)
 		case space == ns.Table && local == "table-header-rows":
@@ -490,6 +486,20 @@ func (r *reader) sheetBody(sh *sheetIn, row *int, sheetName string) {
 			s.Skip()
 		}
 	}
+}
+
+// sheetColumn reads a sheet's table:table-column, whose Start is current.
+func (r *reader) sheetColumn(sh *sheetIn) {
+	n := repeat(r.attr(ns.Table, "number-columns-repeated"))
+	from := 0
+	if len(sh.cols) > 0 {
+		from = sh.cols[len(sh.cols)-1].to + 1
+	}
+	if from < maxSheetCols {
+		sh.cols = append(sh.cols, span{from: from, to: min(from+n, maxSheetCols) - 1,
+			hidden: visibility(r.attr(ns.Table, "visibility")), style: r.attr(ns.Table, "default-cell-style-name")})
+	}
+	r.s.Skip()
 }
 
 // colStyle returns the default cell style of a column.

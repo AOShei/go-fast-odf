@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"math/rand"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,6 +117,14 @@ var (
 		`<office:body><office:text><text:p><draw:frame><draw:text-box><text:p>b</text:p></draw:text-box><draw:image xlink:href="P/x.png"/><svg:desc>d</svg:desc></draw:frame>` +
 			`<text:drop-down><text:label text:value="a"/>a</text:drop-down><text:s text:c="9"/></text:p><text:user-field-decls><text:user-field-decl text:name="a" office:string-value="b"/></text:user-field-decls></office:text></office:body>`,
 	}
+	// Nesting past the scanner's bound (512 elements) and the reader's
+	// (512 levels), read without recursion (deep.go). Larger than the
+	// others: nothing shorter reaches the bound.
+	deepSeeds = []string{
+		`<office:body><office:text>` + strings.Repeat(`<text:section>`, 520) + `<text:p>a<text:span>b</text:span></text:p>` + strings.Repeat(`</text:section>`, 520) + `<text:p>c</text:p></office:text></office:body>`,
+		`<office:body><office:text>` + strings.Repeat(`<table:table><table:table-row><table:table-cell><text:p>a</text:p>`, 180) + `<text:p><text:span>b</text:span></text:p>` +
+			strings.Repeat(`</table:table-cell></table:table-row></table:table>`, 180) + `</office:text></office:body>`,
+	}
 	objectSeeds = []string{
 		`<office:body><office:text><office:forms><form:form><form:listbox form:id="a" form:name="n"><form:option form:label="x" form:current-selected="true"/></form:listbox><form:hidden form:id="h" form:value="v"/></form:form></office:forms>` +
 			`<text:p><draw:control draw:control="a"/><draw:frame><draw:object><math:math><math:mfrac><math:mi>a</math:mi><math:msqrt><math:mn>2</math:mn></math:msqrt></math:mfrac><math:annotation encoding="StarMath 5.0">a over sqrt 2</math:annotation></math:math></draw:object></draw:frame>` +
@@ -154,7 +163,7 @@ func richOpts() *gofastcore.Options {
 // FuzzContent fuzzes the content of a text document: the body reader and
 // automatic styles.
 func FuzzContent(f *testing.F) {
-	fuzzStream(f, textMIME, contentStream, append(append([]string(nil), textSeeds...), objectSeeds...), richOpts)
+	fuzzStream(f, textMIME, contentStream, append(append(append([]string(nil), textSeeds...), objectSeeds...), deepSeeds...), richOpts)
 }
 
 // FuzzStyles fuzzes styles.xml: styles, list styles, master pages.

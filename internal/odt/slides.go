@@ -881,7 +881,7 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 	if !r.pkg.Has("styles.xml") {
 		return nil, nil
 	}
-	c, err := r.pkg.Scan("styles.xml", &r.s)
+	c, err := r.pkg.ScanBody("styles.xml", &r.s)
 	defer func(m string) { r.member = m }(r.member)
 	r.member = "styles.xml" // places in it are in it
 	if err != nil {

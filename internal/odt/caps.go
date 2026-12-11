@@ -47,6 +47,8 @@ const (
 	capScriptCode
 	capModules
 	capEvents
+	capNesting
+	capMathDepth
 )
 
 // maxValue bounds a cell's stored value and its formula, which are
@@ -94,6 +96,9 @@ var caps = [...]capInfo{
 	capScriptCode:   {what: "the code of a file of scripts past " + strconv.Itoa(style.MaxCode>>20) + " MiB was cut there", unit: "files", doc: true},
 	capModules:      {what: "modules of macros past the first " + strconv.Itoa(style.MaxModules) + " were not read", unit: "modules", doc: true},
 	capEvents:       {what: "event handlers past the first " + strconv.Itoa(style.MaxEvents) + " were counted and not given", unit: "event handlers", doc: true},
+	capNesting: {what: "elements nested deeper than the " + strconv.Itoa(maxNesting) + " levels of tables, lists, sections, frames, notes, comments and spans the reader follows were each read, with all they hold, as the text of their paragraphs, " +
+		"without the tables, lists, frames, notes and comments in them, their pictures and embedded objects, or the formatting, links and hidden text of their runs", unit: "elements"},
+	capMathDepth: {what: "elements of a formula nested deeper than " + strconv.Itoa(maxMathDepth) + " in it were each read, with all they hold, as their text, without their structure", unit: "elements"},
 }
 
 // Lost is what the bounds left out before the document's body was read

@@ -245,6 +245,11 @@ func number(n int, format string, sync bool) string {
 
 // list reads text:list.
 func (r *reader) list(c ctxt, dst *[]gofastcore.Block) {
+	if !r.enter() {
+		r.flat(c, dst)
+		return
+	}
+	defer r.leave()
 	s := &r.s
 	name := r.attr(ns.Text, "style-name")
 	l := &listCtx{depth: 1}

@@ -45,6 +45,11 @@ var mimeByExt = map[string]string{
 // shape it comes from (Loc.BBox), as go-fast-ooxml gives it, and the
 // shapes of a group are read in the order core's order puts them in.
 func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
+	if !r.enter() {
+		r.flat(c, dst)
+		return
+	}
+	defer r.leave()
 	s := &r.s
 	start := len(*dst)
 	from := r.at
@@ -733,7 +738,7 @@ func (r *reader) masterPages(part *gofastcore.Part) (headers, footers []gofastco
 	if !r.pkg.Has("styles.xml") {
 		return nil, nil
 	}
-	c, err := r.pkg.Scan("styles.xml", &r.s)
+	c, err := r.pkg.ScanBody("styles.xml", &r.s)
 	defer func(m string) { r.member = m }(r.member)
 	r.member = "styles.xml" // places in it are in it
 	if err != nil {

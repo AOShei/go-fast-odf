@@ -9,8 +9,11 @@ import (
 
 // TestDeepNesting: a paragraph nested in 600 spans, deeper than the
 // scanner's bound on nesting (512 elements). The spans past the bound are
-// read as part of the span around them, their text kept, and counted in
-// one limit.exceeded; the paragraphs after it are read. Before, the
+// read as elements, their end tags counted and not matched, and counted
+// in the scanner's limit.exceeded; the reader reads spans inside one
+// another as such to its own bound of 512 levels and the span past it,
+// with all it holds, as its text, said in a limit.exceeded of its own
+// (TestDeepContainers); the paragraphs after it are read. Before, the
 // stream failed there (part.failed) and everything after it was lost. In
 // a package (.odt) and in a flat file (.fodt), whose one XML document
 // holds the body at the same depth.
@@ -21,8 +24,8 @@ func TestDeepNesting(t *testing.T) {
 	flat := []byte(`<?xml version="1.0" encoding="UTF-8"?><office:document` + namespaces + ` office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">` +
 		`<office:body><office:text>` + paras + `</office:text></office:body></office:document>`)
 	// office:document-content (or office:document), office:body,
-	// office:text and text:p are four levels: 508 spans are read as
-	// elements, the other 92 as part of the 508th.
+	// office:text and text:p are four levels: 508 spans are on the
+	// scanner's stack, the other 92 past it.
 	const flattened = spans - (512 - 4)
 	for _, c := range []struct {
 		name string
@@ -48,9 +51,14 @@ func TestDeepNesting(t *testing.T) {
 				limits = append(limits, w)
 			}
 		}
-		want := "bounds of the XML scanner reached: 92 elements nested too deep read as part of their ancestor"
-		if flattened != 92 || len(limits) != 1 || limits[0].Message != want || limits[0].Severity != gofastcore.SeverityError {
-			t.Errorf("%s: limit.exceeded %+v, want one at error: %q", c.name, limits, want)
+		// The reader's levels: the body's content (1), the paragraph's
+		// (2), and a span's for each: the 511th span is read as text.
+		want := []string{"bounds of the XML scanner reached: 92 elements nested too deep read without their end tags matched to their start tags",
+			"elements nested deeper than the 512 levels of tables, lists, sections, frames, notes, comments and spans the reader follows were each read, with all they hold, as the text of their paragraphs, " +
+				"without the tables, lists, frames, notes and comments in them, their pictures and embedded objects, or the formatting, links and hidden text of their runs (1 elements)"}
+		if flattened != 92 || len(limits) != 2 || limits[0].Message != want[0] || limits[1].Message != want[1] ||
+			limits[0].Severity != gofastcore.SeverityError || limits[1].Severity != gofastcore.SeverityError {
+			t.Errorf("%s: limit.exceeded %+v, want two at error: %q", c.name, limits, want)
 		}
 	}
 }

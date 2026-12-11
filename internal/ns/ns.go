@@ -53,5 +53,14 @@ var Spaces = map[string]xmlscan.Space{
 	"http://www.w3.org/1999/xhtml":                                         XHTML,
 }
 
-// Options is the scanner configuration every reader uses.
+// Options is the scanner configuration every reader uses, but for the
+// streams whose paragraphs are read (BodyOptions): elements nested deeper
+// than the scanner's bound are read as part of the element around them.
 var Options = &xmlscan.Options{Spaces: Spaces, FlattenDeep: true}
+
+// BodyOptions scan the streams whose paragraphs are read, content.xml and
+// the master pages of styles.xml: elements nested deeper than the
+// scanner's bound are given as elements, their end tags counted and not
+// matched to their start tags, so that the text of a paragraph in them is
+// read (xmlscan's DeepNames).
+var BodyOptions = &xmlscan.Options{Spaces: Spaces, DeepNames: true}

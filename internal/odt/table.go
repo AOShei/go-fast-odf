@@ -101,6 +101,11 @@ func (r *reader) namedTable(c ctxt, fallback string, inFrame bool, dst *[]gofast
 }
 
 func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
+	if !r.enter() {
+		r.flatRows(c, t, header)
+		return
+	}
+	defer r.leave()
 	s := &r.s
 	depth := s.Depth()
 	for {
@@ -117,12 +122,7 @@ func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
 		}
 		switch string(s.Local()) {
 		case "table-column":
-			n := min(repeat(r.attr(ns.Table, "number-columns-repeated")), maxCols-len(t.cols))
-			h := visibility(r.attr(ns.Table, "visibility"))
-			for range n {
-				t.cols = append(t.cols, h)
-			}
-			s.Skip()
+			r.tableColumn(t)
 		case "table-columns", "table-header-columns", "table-column-group", "table-rows", "table-row-group":
 			r.tableBody(c, t, header)
 		case "table-header-rows":
@@ -134,6 +134,16 @@ func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
 			s.Skip()
 		}
 	}
+}
+
+// tableColumn reads table:table-column, whose Start is current.
+func (r *reader) tableColumn(t *tableIn) {
+	n := min(repeat(r.attr(ns.Table, "number-columns-repeated")), maxCols-len(t.cols))
+	h := visibility(r.attr(ns.Table, "visibility"))
+	for range n {
+		t.cols = append(t.cols, h)
+	}
+	r.s.Skip()
 }
 
 func (r *reader) row(c ctxt, t *tableIn, header bool) {
