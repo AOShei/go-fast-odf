@@ -376,6 +376,7 @@ func (r *reader) formula(sub *xmlscan.Scanner, c ctxt, dst *[]gofastcore.Block) 
 	if m.cut {
 		r.lost(capFormula, 1)
 	}
+	r.lost(capMathDepth, int64(m.flat))
 	if star != "" && !r.budget.Take(len(star)) {
 		r.stop(textCut)
 		return
@@ -390,6 +391,46 @@ type mathReader struct {
 	starmath []byte
 	size     int
 	cut      bool // text past maxFormula was left out
+	depth    int  // elements being read inside one another (elem)
+	flat     int  // elements nested past maxMathDepth, read as their text (plain)
+}
+
+// maxMathDepth bounds the elements of a formula read inside one another as
+// its structure, so that reading one does not recurse without end: one
+// nested deeper is read with all it holds as its text (plain). The
+// scanner's own bound keeps a formula in an object's member within it; a
+// formula in a flat file's content.xml, scanned with ns.BodyOptions, is
+// not.
+const maxMathDepth = xmlscan.DefaultMaxDepth
+
+// plain returns the text of the element whose Start is current, at any
+// depth, and reads to its end without recursion: what elem gives as the
+// text of a token element, for every one in it, one after another.
+func (m *mathReader) plain() string {
+	s := m.s
+	m.flat++
+	var text []byte
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		switch k {
+		case xmlscan.Text:
+			if m.size < maxFormula {
+				text = append(text, bytes.TrimSpace(s.Text())...)
+				m.size += len(s.Text())
+			} else if len(bytes.TrimSpace(s.Text())) > 0 {
+				m.cut = true
+			}
+		case xmlscan.Start:
+			if s.Space() != ns.Math || string(s.Local()) == "annotation" || string(s.Local()) == "annotation-xml" {
+				s.Skip()
+			}
+		}
+	}
+	return string(text)
 }
 
 // elem renders the element whose Start is current and reads to its end.
@@ -433,7 +474,13 @@ func (m *mathReader) elem(local string) string {
 			case "annotation-xml":
 				s.Skip()
 			default:
+				if m.depth >= maxMathDepth {
+					kids = append(kids, m.plain())
+					continue
+				}
+				m.depth++
 				kids = append(kids, m.elem(child))
+				m.depth--
 			}
 		}
 	}

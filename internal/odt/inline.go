@@ -138,6 +138,11 @@ func (r *reader) lineBreak(p *para, ru *run) {
 // inline reads the content of the current element as text of p, until
 // the element at depth ends.
 func (r *reader) inline(p *para, ru run, depth int) {
+	if !r.enter() {
+		r.flatInline(p, ru, depth)
+		return
+	}
+	defer r.leave()
 	s := &r.s
 	for {
 		k := r.next()

@@ -520,26 +520,33 @@ func (b *budgetReader) Close() error { return b.rc.Close() }
 // Scan opens a member and resets s to read it. The caller closes the
 // returned closer when done.
 func (p *Package) Scan(name string, s *xmlscan.Scanner) (io.Closer, error) {
-	return p.scan(name, s, false)
+	return p.scan(name, s, false, ns.Options)
+}
+
+// ScanBody is Scan for a stream whose paragraphs are read: elements nested
+// deeper than the scanner's bound are given as elements
+// (ns.BodyOptions).
+func (p *Package) ScanBody(name string, s *xmlscan.Scanner) (io.Closer, error) {
+	return p.scan(name, s, false, ns.BodyOptions)
 }
 
 // ScanSpans is Scan, with s reporting where each token is in the member
 // (xmlscan.Options.Spans): where an element begins, past a declaration,
 // a document type or a comment before it.
 func (p *Package) ScanSpans(name string, s *xmlscan.Scanner) (io.Closer, error) {
-	return p.scan(name, s, true)
+	return p.scan(name, s, true, ns.Options)
 }
 
-func (p *Package) scan(name string, s *xmlscan.Scanner, spans bool) (io.Closer, error) {
+func (p *Package) scan(name string, s *xmlscan.Scanner, spans bool, base *xmlscan.Options) (io.Closer, error) {
 	rc, err := p.Open(name)
 	if err != nil {
 		return nil, err
 	}
 	// The window need not be larger than the stream says it is; it grows
 	// if a tag needs more, so a size that lies costs nothing but time.
-	opts := ns.Options
+	opts := base
 	if size := p.Size(name); spans || size >= 0 && size < xmlscan.DefaultBufferSize {
-		o := *ns.Options
+		o := *base
 		if size >= 0 && size < xmlscan.DefaultBufferSize {
 			o.BufferSize = int(max(size+1, 4096))
 		}

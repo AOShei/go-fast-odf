@@ -198,6 +198,7 @@ type reader struct {
 	controlOrder []string
 	heldEvents   int // the event handlers controls hold (holdEvents)
 	tick         int
+	nest         int // levels of nesting being read as structure (enter)
 }
 
 // Read reads content.xml (and styles.xml for headers and footers).
@@ -220,7 +221,7 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	// The scanner's window goes back for the next document once all is
 	// read (deferred first, so run last).
 	defer r.s.Release()
-	c, err := pkg.Scan("content.xml", &r.s)
+	c, err := pkg.ScanBody("content.xml", &r.s)
 	if err != nil {
 		return nil, err
 	}
@@ -544,6 +545,11 @@ var skipped = map[string]bool{
 // blocks reads the children of the current element as block-level
 // content, until the element ends.
 func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
+	if !r.enter() {
+		r.flat(c, dst)
+		return
+	}
+	defer r.leave()
 	s := &r.s
 	depth := s.Depth()
 	for {
@@ -662,6 +668,11 @@ func (r *reader) section(c ctxt, dst *[]gofastcore.Block) {
 
 // blockAt reads the element whose Start is current as block content.
 func (r *reader) blockAt(c ctxt, dst *[]gofastcore.Block) {
+	if !r.enter() {
+		r.flat(c, dst)
+		return
+	}
+	defer r.leave()
 	s := &r.s
 	r.seq++
 	space, local := s.Space(), string(s.Local())
