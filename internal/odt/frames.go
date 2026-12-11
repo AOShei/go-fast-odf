@@ -214,7 +214,9 @@ func (r *reader) notesFrame(c ctxt, dst *[]gofastcore.Block) {
 		case space == ns.Draw && local == "applet":
 			r.applet()
 		case space == ns.Office && local == "event-listeners":
-			r.countActive(nil)
+			// What they run follows the frame's blocks, as a slide's
+			// frame's does.
+			r.countActive(dst)
 		default:
 			s.Skip()
 		}

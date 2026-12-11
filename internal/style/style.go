@@ -250,6 +250,7 @@ type Set struct {
 	// masters.
 	layouts   map[string][2]float64
 	masters   map[string][2]string
+	handout   string // the page layout of the handout master
 	count     int
 	Truncated bool // more styles than MaxStyles; the rest were left out
 	Damaged   bool // a stream's styles could not be read to their end
@@ -337,6 +338,7 @@ func (set *Set) Release() {
 	clear(set.cache)
 	clear(set.layouts)
 	clear(set.masters)
+	set.handout = ""
 	set.outline = nil
 	set.count = 0
 	set.Truncated, set.Damaged, set.Active, set.flat = false, false, Active{}, false
@@ -358,6 +360,13 @@ func New() *Set {
 		layouts:      map[string][2]float64{},
 		masters:      map[string][2]string{},
 	}
+}
+
+// HandoutSize returns the width and height of the page of the handout
+// master (style:handout-master), from its page layout, in points.
+func (set *Set) HandoutSize() (w, h float64, ok bool) {
+	size, ok := set.layouts[set.handout]
+	return size[0], size[1], ok
 }
 
 // readMaster reads the page layouts a style:master-page, whose Start is
@@ -585,6 +594,11 @@ func (set *Set) Read(s *xmlscan.Scanner, sc Scope) error {
 				// here only the page layouts of the master and of its notes
 				// master.
 				set.readMaster(s)
+			case "handout-master":
+				// Read by the body reader, with the first slide, its
+				// actions too; here only its page layout.
+				set.handout = string(attr(s, ns.Style, "page-layout-name"))
+				s.Skip()
 			}
 		case ns.Draw:
 			if local == "layer" && len(set.hiddenLayers) < MaxStyles {
