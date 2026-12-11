@@ -541,8 +541,8 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 			want[u.master] = i
 		}
 	}
-	if len(want) == 0 {
-		return
+	if len(parts) == 0 || len(want) == 0 && (r.pages || !r.pkg.Has("styles.xml")) {
+		return // no slide, nothing for a handout master to follow
 	}
 	// The masters are in another stream (or earlier in a flat file):
 	// read with a scanner of their own.
@@ -575,20 +575,22 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 		for _, ph := range m.placeholders {
 			if b, ok := fill(ph.block, vals); ok {
 				if u.off[ph.field] {
-					whole(&b, gofastcore.DisplayHidden)
+					hideCopy(&b)
 				}
 				shown = append(shown, b)
 				need += int(cost(&b))
 			}
 		}
 		own := r.ownBuf[:0]
-		if u.objects {
-			// A page-number field in the master's own text shows the
-			// slide's number.
-			for _, b := range m.own {
-				if b, ok := fill(b, vals); ok {
-					own = append(own, b)
+		// A page-number field in the master's own text shows the
+		// slide's number. A slide that does not show its master's
+		// objects is given them all the same, hidden.
+		for _, b := range m.own {
+			if b, ok := fill(b, vals); ok {
+				if !u.objects {
+					hideCopy(&b)
 				}
+				own = append(own, b)
 			}
 		}
 		// A slide whose file writes its notes page (presentation:notes)
@@ -605,7 +607,7 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 				}
 				if b, ok := fill(ph.block, nvals); ok {
 					if ph.field >= 0 && u.notesOff[ph.field] {
-						whole(&b, gofastcore.DisplayHidden)
+						hideCopy(&b)
 					}
 					notes = append(notes, b)
 					need += int(cost(&b))
@@ -677,6 +679,34 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 		}
 		p.Finish()
 	}
+	// What the handout master puts on every handout: once, after the
+	// first slide's blocks, as go-fast-ooxml and go-fast-msbin give it.
+	if h := r.handout; h != nil && len(uses) > 0 && uses[0].read && len(parts) > 0 && !full {
+		p := &parts[0]
+		vals := h.fields
+		vals[fieldNumber], vals[fieldCount] = strconv.Itoa(p.Number), count
+		var add []gofastcore.Block
+		need := 0
+		for _, ph := range h.items {
+			if b, ok := fill(ph.block, vals); ok {
+				if ph.field >= 0 && h.off[ph.field] {
+					hideCopy(&b)
+				}
+				add = append(add, b)
+				need += int(cost(&b))
+			}
+		}
+		switch {
+		case len(add) == 0:
+		case !r.budget.Take(need):
+			p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, textCut)
+			r.stopped = true
+		default:
+			p.Blocks = append(p.Blocks, add...)
+			p.Warnings = slices.DeleteFunc(p.Warnings, func(w gofastcore.Warning) bool { return w.Code == gofastcore.WarnPartNoText })
+			p.Finish()
+		}
+	}
 	// Said on each slide it concerns, so that a slide read on its own
 	// says it too; the first gives the count.
 	for k, i := range skipped {
@@ -701,6 +731,90 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 			r.hits = mergeHits(r.hits, lostIn[name])
 		}
 	}
+}
+
+// hideCopy declares a copy of a block of a master page hidden, with
+// spans and table regions of its own, so that what the master's other
+// copies share is left as it is.
+func hideCopy(b *gofastcore.Block) {
+	if len(b.Spans) > 0 {
+		b.Spans = slices.Clone(b.Spans)
+	}
+	if t := b.Table; t != nil && len(t.Display) > 0 {
+		tc := *t
+		tc.Display = slices.Clone(t.Display)
+		b.Table = &tc
+	}
+	whole(b, gofastcore.DisplayHidden)
+}
+
+// handoutPage is what the handout master puts on every handout: its
+// header and footer placeholders and its own text (field -1), in the
+// order the file stores them; the header and footer it shows (fields,
+// from the declarations it names) and which of them its drawing-page
+// style switches off.
+type handoutPage struct {
+	items  []placeholder
+	fields [numFields]string
+	off    [style.NumHF]bool
+}
+
+// handoutMaster reads style:handout-master, whose Start is current, as
+// notesMaster reads a notes master and as go-fast-ooxml reads a .pptx
+// handout master: its header and footer placeholders, filled from the
+// declarations it names (presentation:use-header-name and
+// use-footer-name), hidden where its drawing-page style switches them
+// off, and its own text and tables, a header in the upper half of its
+// page and a footer in the lower, with what their actions would run. Its
+// date and page-number placeholders and the frames of the slides it
+// prints are not read; its pictures and objects are neither read nor
+// counted, as go-fast-ooxml and go-fast-msbin count none of a handout
+// master's.
+func (r *reader) handoutMaster() *handoutPage {
+	s := &r.s
+	h := &handoutPage{fields: r.declsOf()}
+	h.off = r.set.Box(r.sc, "drawing-page", r.attr(ns.Draw, "style-name")).HFOff
+	w, ht, ok := r.set.HandoutSize()
+	if !ok {
+		w, ht = 0, defaultPageHeight
+	}
+	outer := r.page
+	r.page = &pageInfo{w: w, h: ht, fields: fieldMarks, template: true}
+	r.inNotes, r.onHandout = true, true
+	defer func() { r.inNotes, r.onHandout = false, false }()
+	depth := s.Depth()
+	for {
+		k := r.next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		if k != xmlscan.Start || !r.alive() {
+			continue
+		}
+		if s.Space() != ns.Draw {
+			s.Skip()
+			continue
+		}
+		class := r.attr(ns.Presentation, "class")
+		if f, ok := placeholderClass(class); ok && (f == fieldHeader || f == fieldFooter) {
+			h.items = append(h.items, r.placeholderItems(f, true)...)
+			continue
+		}
+		if class != "" || r.attr(ns.Presentation, "placeholder") == "true" {
+			s.Skip()
+			continue
+		}
+		var blocks []gofastcore.Block
+		r.drawing(ctxt{}, &blocks)
+		byPlace(blocks, ht)
+		for _, b := range blocks {
+			r.budget.Return(cost(&b))
+			b.Loc.BBox = gofastcore.Rect{} // a printed page's places are not the slide's
+			h.items = append(h.items, placeholder{field: -1, block: b})
+		}
+	}
+	r.page = outer
+	return h
 }
 
 // fill returns a block of a master page with the values of its fields
@@ -793,6 +907,12 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 			return out, lost // a flat file: the master pages came before
 		case space == ns.Office && s.Depth() == 2 && local != "master-styles":
 			s.Skip()
+		case space == ns.Style && local == "handout-master":
+			if r.handout == nil && !r.pages {
+				r.handout = r.handoutMaster()
+			} else {
+				s.Skip()
+			}
 		case space == ns.Style && local == "master-page":
 			name := r.attr(ns.Style, "name")
 			_, wanted := want[name]

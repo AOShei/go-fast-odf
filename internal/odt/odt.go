@@ -137,6 +137,12 @@ type reader struct {
 	// inNotes: a notes page or a notes master is being read, whose
 	// pictures and objects are counted, not given (notesFrame).
 	inNotes bool
+	// onHandout: the handout master is being read (handoutMaster), as a
+	// notes master is, with inNotes.
+	onHandout bool
+	// handout is what the handout master puts on the first slide
+	// (handoutMaster), if it has been read.
+	handout *handoutPage
 	// decls are a presentation's header, footer and date declarations,
 	// by name (fieldHeader, fieldFooter, fieldDateTime).
 	decls [3]map[string]string
@@ -284,6 +290,12 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 // addUnread counts a piece of content that is not read, of the kind named
 // one for a single piece and many for any other number.
 func (r *reader) addUnread(one, many string) {
+	if r.onHandout {
+		// What the handout master holds that is not read is not
+		// counted, as go-fast-ooxml and go-fast-msbin count none of a
+		// handout master's.
+		return
+	}
 	for i := range r.unread {
 		if r.unread[i].One == one {
 			r.unread[i].N++
