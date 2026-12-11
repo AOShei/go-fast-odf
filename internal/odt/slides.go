@@ -555,10 +555,11 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse, noSlide *g
 			want[u.master] = i
 		}
 	}
-	// A master page no slide uses is read for the stored part, with the
-	// whole document only: a slide left out may use it.
+	// A master page no slide uses is read for the stored part when
+	// Options.UnusedMasters asks for it, with the whole document only: a
+	// slide left out may use it. Otherwise it is not read.
 	var unused map[string]bool
-	if r.opts.Parts == (gofastcore.PartRange{}) {
+	if r.opts.UnusedMasters && r.opts.Parts == (gofastcore.PartRange{}) {
 		unused = map[string]bool{}
 		for _, u := range uses {
 			if u.master != "" {
@@ -566,8 +567,8 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse, noSlide *g
 			}
 		}
 	}
-	if len(want) == 0 && unused == nil && (r.pages || !r.pkg.Has("styles.xml")) {
-		return
+	if unused == nil && (len(parts) == 0 || len(want) == 0 && (r.pages || !r.pkg.Has("styles.xml"))) {
+		return // no slide, nothing for a handout master to follow
 	}
 	// The masters are in another stream (or earlier in a flat file):
 	// read with a scanner of their own.
