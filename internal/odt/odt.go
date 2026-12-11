@@ -87,6 +87,12 @@ type ctxt struct {
 	// around a drawing in a paragraph), whatever Options.Spans says: a
 	// picture there links to it (Image.Href).
 	link string
+	// cell says that the paragraphs are a spreadsheet cell's: the white
+	// space that text:s, text:tab and text:line-break state at the ends
+	// of a paragraph is kept, as it is the cell's text (core's
+	// blocktext.Builder.KeepStated). A table or a drawing inside does not
+	// take it: its paragraphs are blocks.
+	cell bool
 }
 
 type reader struct {
@@ -844,6 +850,7 @@ func (r *reader) paragraph(c ctxt, heading bool, item *itemCtx, dst *[]gofastcor
 	}
 	p := r.newPara()
 	defer r.freePara(p)
+	p.t.KeepIndent, p.t.KeepStated = c.cell, c.cell
 	// A paragraph in a paragraph (a text box anchored in it, a note) has
 	// a buffer of its own while the outer one is held: both count.
 	outer, held := r.cur, r.held
@@ -973,7 +980,7 @@ func (r *reader) newPara() *para {
 func (r *reader) freePara(p *para) {
 	clear(p.after)
 	p.t.Reset()
-	p.t.Flags = clean.Ligatures
+	p.t.Flags, p.t.KeepIndent, p.t.KeepStated = clean.Ligatures, false, false
 	*p = para{t: p.t, after: p.after[:0], drawn: p.drawn[:0]}
 	r.freeParas = append(r.freeParas, p)
 }

@@ -607,7 +607,7 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		clear(content)
 		content = content[:0]
 		drawn := r.cellContent(&content)
-		text, spans, hid, rest := r.flatten(content, false)
+		text, spans, hid, rest := r.flatten(content, false, true)
 		if vt == "date" || vt == "time" {
 			// A date or time stored as a value is written in ISO 8601,
 			// whatever the display format.
@@ -757,7 +757,7 @@ func (r *reader) cellContent(content *[]gofastcore.Block) []gofastcore.Block {
 			r.drawing(ctxt{}, &drawn)
 			continue
 		}
-		r.blockAt(ctxt{}, content)
+		r.blockAt(ctxt{cell: true}, content)
 	}
 }
 
