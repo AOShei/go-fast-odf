@@ -140,6 +140,10 @@ type reader struct {
 	// onHandout: the handout master is being read (handoutMaster), as a
 	// notes master is, with inNotes.
 	onHandout bool
+	// storing: a master page no slide or page uses is being read for
+	// the stored part (storedMaster): its fields keep what the file
+	// writes in them, and its notes master's own text is charged once.
+	storing bool
 	// handout is what the handout master puts on the first slide
 	// (handoutMaster), if it has been read.
 	handout *handoutPage

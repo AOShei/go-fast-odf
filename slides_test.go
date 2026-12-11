@@ -229,3 +229,65 @@ func TestNotesFrameActions(t *testing.T) {
 	}
 	check(t, doc.Parts[0].Blocks, "paragraph One\nnote Say one.\ncode Action next-page (on dom:click)")
 }
+
+// A master page no slide uses (A15) is in the stored part: its own text,
+// pictures and tables and its notes master's own text, each block stored
+// as `master` with the master page's display name, its place in
+// styles.xml, a field showing what the file writes in it; what the
+// event handlers of its shapes would run is with them, as `macro`. Its
+// placeholders are not given. A master page a slide uses is not stored;
+// with only some slides asked for, none is.
+func TestUnusedMasterPageStored(t *testing.T) {
+	frame := func(attrs, text string) string {
+		return `<draw:frame ` + attrs + `><draw:text-box><text:p>` + text + `</text:p></draw:text-box></draw:frame>`
+	}
+	const ev = `<office:event-listeners><presentation:event-listener` + atScript + ` script:event-name="dom:click" presentation:action="next-page"/></office:event-listeners>`
+	used := `<style:master-page style:name="M" style:page-layout-name="PM1">` +
+		frame(`svg:x="1cm" svg:y="0.5cm" svg:width="8cm" svg:height="1cm"`, `Used`) + `</style:master-page>`
+	spare := `<style:master-page style:name="Spare_20_one" style:display-name="Spare one" style:page-layout-name="PM1">` +
+		frame(`presentation:class="footer" svg:x="8cm" svg:y="18cm" svg:width="8cm" svg:height="1cm"`, `<presentation:footer/>`) +
+		frame(`presentation:class="title" presentation:placeholder="true" svg:x="1cm" svg:y="2cm" svg:width="8cm" svg:height="2cm"`, `Click to add Title`) +
+		frame(`svg:x="1cm" svg:y="0.5cm" svg:width="8cm" svg:height="1cm"`, `Spare top`) +
+		`<draw:custom-shape svg:x="0cm" svg:y="18cm" svg:width="8cm" svg:height="1cm"><text:p>Page <text:page-number>&lt;number&gt;</text:page-number></text:p>` + ev + `</draw:custom-shape>` +
+		`<presentation:notes>` + frame(`svg:x="0cm" svg:y="28cm" svg:width="8cm" svg:height="1cm"`, `Spare notes`) + `</presentation:notes>` +
+		`</style:master-page>`
+	styles := stylesXML("", `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`, used+spare)
+	body := `<office:presentation><draw:page draw:master-page-name="M">` +
+		frame(`svg:x="1cm" svg:y="5cm" svg:width="20cm" svg:height="5cm"`, "One") + `</draw:page></office:presentation>`
+	file := bodyDoc(t, slideMIME, "", body, member{name: "styles.xml", data: styles})
+	doc := extract(t, file, nil)
+	if len(doc.Parts) != 2 || doc.Parts[1].Kind != gofastcore.PartStored {
+		t.Fatalf("%d parts: %+v", len(doc.Parts), doc.Parts)
+	}
+	check(t, doc.Parts[0].Blocks, "paragraph One\nheader Used")
+	stored := doc.Parts[1].Blocks
+	check(t, stored, "header Spare top\nfooter Page <number>\ncode Action next-page (on dom:click)\nfooter Spare notes")
+	for i, b := range stored {
+		want := gofastcore.StoredMaster
+		if b.Kind == gofastcore.KindCode {
+			want = gofastcore.StoredMacro
+		} else if b.Attrs[gofastcore.AttrName] != "Spare one" {
+			t.Errorf("%q: name %q", b.Text, b.Attrs[gofastcore.AttrName])
+		}
+		if b.Attrs[gofastcore.AttrStored] != want {
+			t.Errorf("%d %q: stored %q", i, b.Text, b.Attrs[gofastcore.AttrStored])
+		}
+		if b.Loc.Path != "styles.xml" || b.Loc.Length == 0 {
+			t.Errorf("%q: place %+v", b.Text, b.Loc)
+		}
+	}
+	if stored[0].Loc.BBox == (gofastcore.Rect{}) {
+		t.Errorf("no box: %+v", stored[0].Loc)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Error(err)
+	}
+	one := extract(t, file, &gofastcore.Options{Parts: gofastcore.PartRange{First: 1, Last: 1}})
+	for _, p := range one.Parts {
+		for _, b := range p.Blocks {
+			if b.Attrs[gofastcore.AttrStored] == gofastcore.StoredMaster {
+				t.Errorf("with slide 1 asked for: %+v", b)
+			}
+		}
+	}
+}
