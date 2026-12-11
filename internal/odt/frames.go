@@ -51,7 +51,9 @@ func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
 	}
 	defer r.leave()
 	s := &r.s
-	start := len(*dst)
+	start := len(*dst) // dst is not spilled (r.spill) until it returns
+	r.holding++
+	defer func() { r.holding-- }()
 	from := r.at
 	kids := len(r.children)
 	defer func() {

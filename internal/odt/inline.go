@@ -192,7 +192,7 @@ func (r *reader) inline(p *para, ru run, depth int) {
 		case ns.Presentation:
 			// The header, footer and date a drawn page names
 			// (presentation:header and the others).
-			if f := presentationField(local); f >= 0 && r.page != nil {
+			if f := presentationField(local); f >= 0 && r.page != nil && !r.page.asWritten {
 				r.field(p, &ru, f)
 				s.Skip()
 				continue
@@ -304,7 +304,7 @@ func (r *reader) inlineText(p *para, ru run, local []byte) {
 		if string(local) == "page-count" {
 			f = fieldCount
 		}
-		if r.page != nil && (f == fieldNumber || r.page.template) {
+		if r.page != nil && !r.page.asWritten && (f == fieldNumber || r.page.template) {
 			r.field(p, &ru, f)
 			s.Skip()
 			return

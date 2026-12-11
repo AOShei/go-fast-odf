@@ -91,6 +91,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	)
 	// The render flags shared by every go-fast command (go-fast-core's README, "Commands").
 	renderFlags := gofastcore.AddRenderFlags(flags)
+	unused := gofastcore.AddUnusedMastersFlag(flags)
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: gofastodf [flags] file-or-directory...")
 		fmt.Fprintln(stderr, "Extracts OpenDocument files. A directory stands for the OpenDocument files in it and below it.")
@@ -118,6 +119,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return fail("unknown format %q: json, markdown or text", *format)
 	}
 	opts := gofastcore.Options{Spans: *spans, Cells: *cells, Password: *password}
+	opts.UnusedMasters = *unused
 	opts.Limits.MaxDecodedBytes, opts.Limits.MaxTextBytes = *maxBytes, *maxText
 	switch *images {
 	case "none":

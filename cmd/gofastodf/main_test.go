@@ -280,3 +280,47 @@ func TestChildrenSeparate(t *testing.T) {
 		t.Errorf("text %q", text.String())
 	}
 }
+
+// -unused-masters reads the master pages no slide uses, into the stored
+// part; without it they are not read.
+func TestUnusedMastersFlag(t *testing.T) {
+	const ns = ` xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"` +
+		` xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"` +
+		` xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"`
+	frame := `<draw:frame svg:x="1cm" svg:y="0.5cm" svg:width="8cm" svg:height="1cm"><draw:text-box><text:p>%s</text:p></draw:text-box></draw:frame>`
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.CreateHeader(&zip.FileHeader{Name: "mimetype", Method: zip.Store})
+	w.Write([]byte("application/vnd.oasis.opendocument.presentation"))
+	w, _ = zw.Create("content.xml")
+	w.Write([]byte(`<office:document-content` + ns + `><office:body><office:presentation><draw:page draw:master-page-name="M">` +
+		strings.Replace(frame, "%s", "Slide text", 1) + `</draw:page></office:presentation></office:body></office:document-content>`))
+	w, _ = zw.Create("styles.xml")
+	w.Write([]byte(`<office:document-styles` + ns + `><office:master-styles>` +
+		`<style:master-page style:name="M"/><style:master-page style:name="Spare">` + strings.Replace(frame, "%s", "Spare text", 1) + `</style:master-page>` +
+		`</office:master-styles></office:document-styles>`))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "spare.odp")
+	os.WriteFile(path, buf.Bytes(), 0o644)
+	for _, on := range []bool{false, true} {
+		args := []string{"-quiet", path}
+		if on {
+			args = append([]string{"-unused-masters"}, args...)
+		}
+		var out, errs bytes.Buffer
+		if code := run(context.Background(), args, &out, &errs); code != 0 {
+			t.Fatalf("%v: exit %d: %s", args, code, errs.String())
+		}
+		var doc gofastcore.Document
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		got := len(doc.Parts) == 2 && len(doc.Parts[1].Blocks) == 1 && doc.Parts[1].Blocks[0].Text == "Spare text" &&
+			doc.Parts[1].Blocks[0].Attrs[gofastcore.AttrStored] == gofastcore.StoredMaster && doc.Parts[1].Blocks[0].Attrs[gofastcore.AttrName] == "Spare"
+		if got != on || !on && len(doc.Parts) != 1 {
+			t.Errorf("-unused-masters %v: parts %+v", on, doc.Parts)
+		}
+	}
+}

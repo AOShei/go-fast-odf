@@ -27,6 +27,19 @@ type pageInfo struct {
 	// page is read once for all the slides that show it.
 	fields   [numFields]string
 	template bool
+	// asWritten: the fields show what the file writes in them, as no
+	// page fills them (a master page no slide uses, storedMaster).
+	asWritten bool
+}
+
+// masterInfo is the pageInfo of a master page or notes master of size w
+// by h: its fields marked, to be filled for each slide that shows it,
+// or as the file writes them where no slide uses it (reader.storing).
+func (r *reader) masterInfo(w, h float64) *pageInfo {
+	if r.storing {
+		return &pageInfo{w: w, h: h, asWritten: true}
+	}
+	return &pageInfo{w: w, h: h, fields: fieldMarks, template: true}
 }
 
 // The fields of a drawn page whose values the page, not the master,
@@ -120,6 +133,7 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 	}
 	var parts []gofastcore.Part
 	var uses []slideUse
+	var none gofastcore.Part // what is said of a presentation with no slide (addMasters)
 	r.heldHits = map[int][]capHit{}
 	if serr == nil && r.s.Depth() == 3 {
 		s := &r.s
@@ -161,11 +175,11 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 		serr = s.Err()
 		if serr == nil && !r.stopped && r.ctx.Err() == nil {
 			r.partNo = 0 // the master pages are every slide's
-			r.addMasters(parts, uses)
+			r.addMasters(parts, uses, &none)
 		}
 	}
 	if len(parts) == 0 {
-		parts = append(parts, gofastcore.Part{Kind: kind, Number: 1})
+		parts = append(parts, gofastcore.Part{Kind: kind, Number: 1, Warnings: none.Warnings})
 		r.finish(&parts[0], whole)
 	}
 	for i := range parts {
@@ -534,21 +548,39 @@ type placeholder struct {
 // bounded by maxRepeated: each slide past that says so, the first with
 // the number of slides left without their copy. What bounds left out of
 // a master's own content is said on each slide given it.
-func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
+func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse, noSlide *gofastcore.Part) {
 	want := map[string]int{}
 	for i, u := range uses {
 		if _, ok := want[u.master]; u.read && u.master != "" && !ok {
 			want[u.master] = i
 		}
 	}
-	if len(parts) == 0 || len(want) == 0 && (r.pages || !r.pkg.Has("styles.xml")) {
+	// A master page no slide uses is read for the stored part when
+	// Options.UnusedMasters asks for it, with the whole document only: a
+	// slide left out may use it. Otherwise it is not read.
+	var unused map[string]bool
+	if r.opts.UnusedMasters && r.opts.Parts == (gofastcore.PartRange{}) {
+		unused = map[string]bool{}
+		for _, u := range uses {
+			if u.master != "" {
+				unused[u.master] = false // used
+			}
+		}
+	}
+	if unused == nil && (len(parts) == 0 || len(want) == 0 && (r.pages || !r.pkg.Has("styles.xml"))) {
 		return // no slide, nothing for a handout master to follow
 	}
 	// The masters are in another stream (or earlier in a flat file):
 	// read with a scanner of their own.
 	saved := r.s
 	r.s = xmlscan.Scanner{}
-	masters, lostIn := r.slideMasters(&parts[len(parts)-1], want)
+	// What stops styles.xml is said on the last slide, or with none on
+	// the part a presentation with none has (noSlide).
+	failIn := noSlide
+	if len(parts) > 0 {
+		failIn = &parts[len(parts)-1]
+	}
+	masters, lostIn := r.slideMasters(failIn, want, unused)
 	r.pkg.NoteCuts("styles.xml", &r.s.Stats)
 	r.s.Release()
 	r.s = saved
@@ -877,7 +909,7 @@ func moved(n, at, end, grow int) int {
 }
 
 // slideMasters reads the master pages named in want from styles.xml.
-func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[string]*masterPage, map[string][]capHit) {
+func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int, unused map[string]bool) (map[string]*masterPage, map[string][]capHit) {
 	if !r.pkg.Has("styles.xml") {
 		return nil, nil
 	}
@@ -917,6 +949,11 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 			name := r.attr(ns.Style, "name")
 			_, wanted := want[name]
 			_, done := out[name]
+			if _, seen := unused[name]; unused != nil && !wanted && !seen {
+				unused[name] = true // read once
+				r.storedMaster(name)
+				continue
+			}
 			if !wanted || done {
 				s.Skip()
 				continue
@@ -944,6 +981,42 @@ func (r *reader) slideMasters(part *gofastcore.Part, want map[string]int) (map[s
 	return out, lost
 }
 
+// storedMaster reads a style:master-page no slide or page uses, whose
+// Start is current, into the stored part: its own text, pictures and
+// tables and those of its notes master, as a slide or notes page that
+// used it would be given them, with their places in styles.xml, each
+// block stored as `master` with the master page's name in `name` (its
+// style:display-name, or else its style:name), as go-fast-ooxml and
+// go-fast-msbin give a master no slide uses; what the event handlers of
+// its shapes would run is with them, as `macro`. Its placeholders are
+// filled only by a slide, and are not given; a field in its own text
+// shows what the file writes in it, as no slide gives it a number.
+func (r *reader) storedMaster(name string) {
+	label := r.attr(ns.Style, "display-name")
+	if label == "" {
+		label = name
+	}
+	r.storing = true
+	m := r.masterItems(name)
+	r.storing = false
+	blocks := m.own
+	for _, ph := range m.notesPlaceholders {
+		if ph.field < 0 {
+			blocks = append(blocks, ph.block)
+		}
+	}
+	for _, b := range blocks {
+		if b.Attrs[gofastcore.AttrStored] == "" {
+			attrs := map[string]string{gofastcore.AttrStored: gofastcore.StoredMaster, gofastcore.AttrName: label}
+			for k, v := range b.Attrs {
+				attrs[k] = v
+			}
+			b.Attrs = attrs
+		}
+		r.userVars = append(r.userVars, b) // charged as read
+	}
+}
+
 // masterItems reads the children of a style:master-page: the shapes that
 // are not placeholders, as header text if they stand in the upper half
 // of the page and footer text if in the lower, as go-fast-ooxml gives a
@@ -962,7 +1035,7 @@ func (r *reader) masterItems(name string) *masterPage {
 		}
 	}
 	outer := r.page
-	r.page = &pageInfo{w: w, h: h, fields: fieldMarks, template: true}
+	r.page = r.masterInfo(w, h)
 	var items []item
 	depth := s.Depth()
 	for {
@@ -1038,7 +1111,7 @@ func (r *reader) notesMaster(name string, m *masterPage) {
 		w, h = 0, defaultPageHeight
 	}
 	outer := r.page
-	r.page = &pageInfo{w: w, h: h, fields: fieldMarks, template: true}
+	r.page = r.masterInfo(w, h)
 	r.inNotes = true
 	defer func() { r.inNotes = false }()
 	depth := s.Depth()
@@ -1067,7 +1140,9 @@ func (r *reader) notesMaster(name string, m *masterPage) {
 		r.drawing(ctxt{}, &blocks)
 		byPlace(blocks, h)
 		for _, b := range blocks {
-			r.budget.Return(cost(&b))
+			if !r.storing {
+				r.budget.Return(cost(&b)) // charged on each notes page
+			}
 			b.Loc.BBox = gofastcore.Rect{} // a printed page's places are not the slide's
 			m.notesPlaceholders = append(m.notesPlaceholders, placeholder{field: -1, block: b})
 		}
