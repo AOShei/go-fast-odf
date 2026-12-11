@@ -291,6 +291,7 @@ func (r *reader) list(c ctxt, dst *[]gofastcore.Block) {
 	}
 	depth := s.Depth()
 	for {
+		r.spill(dst) // between items: a list may be most of a body
 		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
