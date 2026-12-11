@@ -307,3 +307,25 @@ func TestNoSlidesWithMasters(t *testing.T) {
 	}
 	check(t, doc.Parts[1].Blocks, "header Top")
 }
+
+// A master page no slide uses that holds a picture alone gives a stored
+// part of a picture and no text: it says part.image_only, as a slide of
+// pictures does.
+func TestUnusedMasterPagePictureOnly(t *testing.T) {
+	used := `<style:master-page style:name="M" style:page-layout-name="PM1"/>`
+	spare := `<style:master-page style:name="Spare" style:page-layout-name="PM1">` +
+		`<draw:frame svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="2cm"><draw:image xlink:href="Pictures/p.png"/></draw:frame></style:master-page>`
+	styles := stylesXML("", `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`, used+spare)
+	body := `<office:presentation><draw:page draw:master-page-name="M"><draw:frame svg:x="1cm" svg:y="5cm" svg:width="20cm" svg:height="5cm"><draw:text-box><text:p>One</text:p></draw:text-box></draw:frame></draw:page></office:presentation>`
+	doc := extract(t, bodyDoc(t, slideMIME, "", body, member{name: "styles.xml", data: styles}), nil)
+	if len(doc.Parts) != 2 || doc.Parts[1].Kind != gofastcore.PartStored {
+		t.Fatalf("parts %+v", doc.Parts)
+	}
+	st := doc.Parts[1]
+	if len(st.Blocks) != 1 || st.Blocks[0].Kind != gofastcore.KindImage || len(st.Warnings) != 1 || st.Warnings[0].Code != gofastcore.WarnPartImageOnly {
+		t.Errorf("stored part %+v", st)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Error(err)
+	}
+}

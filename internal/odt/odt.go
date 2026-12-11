@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -273,6 +274,10 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 		// What the file keeps and shows nowhere, with no reason: it is
 		// where it came from that this part records.
 		st := &gofastcore.Part{Kind: gofastcore.PartStored, Number: len(res.Parts) + 1, Blocks: r.userVars}
+		// Pictures alone (a master page's no slide uses) are image_only.
+		if !slices.ContainsFunc(st.Blocks, func(b gofastcore.Block) bool { return b.Kind != gofastcore.KindImage }) {
+			st.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartImageOnly, "")
+		}
 		st.Finish()
 		res.Stored = st
 	}
