@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -179,6 +180,14 @@ type reader struct {
 	lastPara   lastStyle          // the last paragraph style resolved (paraStyle)
 	cellBlocks []gofastcore.Block // sheetRow's buffer of a cell's blocks
 
+	// A text document's body (textBody) is read into body; spill moves
+	// what body holds to spilled from time to time, so that the body is
+	// never grown, and copied, as one array. holding counts the readers
+	// at work that hold an index into the blocks they write to (drawing).
+	body    *[]gofastcore.Block
+	spilled [][]gofastcore.Block
+	holding int
+
 	seenObjects  map[string]bool
 	children     []*gofastcore.Document
 	controls     map[string]*control
@@ -309,13 +318,14 @@ func (r *reader) addUnread(one, many string) {
 // is current, into its one part, with the headers and footers of its
 // master pages.
 func (r *reader) textBody(serr error) gofastcore.Part {
-	part := gofastcore.Part{Kind: gofastcore.PartBody, Number: 1, Blocks: []gofastcore.Block{}}
+	part := gofastcore.Part{Kind: gofastcore.PartBody, Number: 1}
 	r.partNo = 1
 	if !r.pkg.Flat() {
 		part.Path = "content.xml" // its blocks' places are in it
 	}
 	r.member, r.partPath = "content.xml", part.Path
 	var body []gofastcore.Block
+	r.body = &body
 	if serr == nil && r.s.Depth() == 3 {
 		r.blocks(ctxt{}, &body)
 		serr = r.s.Err()
@@ -327,6 +337,7 @@ func (r *reader) textBody(serr error) gofastcore.Part {
 			r.useDeletion(id, &body)
 		}
 	}
+	r.body = nil
 	// The headers and footers are in another stream (or further on in a
 	// flat file): read with a scanner of their own.
 	var headers, footers []gofastcore.Block
@@ -338,11 +349,55 @@ func (r *reader) textBody(serr error) gofastcore.Part {
 		r.s.Release()
 		r.s = saved
 	}
-	part.Blocks = append(part.Blocks, headers...)
-	part.Blocks = append(part.Blocks, body...)
-	part.Blocks = append(part.Blocks, footers...)
+	part.Blocks = r.joinBody(headers, body, footers)
 	r.finish(&part, "document body")
 	return part
+}
+
+// spillLen is how many blocks the body holds before spill moves them
+// (some 1 MiB of them). Tests set it lower.
+var spillLen = 1 << 12
+
+// spill moves the blocks of a text document's body read so far, once
+// there are spillLen of them, to r.spilled, and starts the body again,
+// when dst is the body and no reader at work holds an index into it.
+// Grown by append to its end as one array, a body of many blocks was
+// copied at each growth, the old array and the new held at once, then
+// copied once more into the part, after the headers: under a
+// decompression limit of 16 MiB, a body of 229,786 short paragraphs
+// (54 MiB of blocks) took 333 MiB of arrays to grow, the last of them
+// 68 MiB, and 54 MiB more for the part.
+func (r *reader) spill(dst *[]gofastcore.Block) {
+	if dst != r.body || r.holding > 0 || len(*dst) < spillLen {
+		return
+	}
+	r.spilled = append(r.spilled, *dst)
+	*dst = make([]gofastcore.Block, 0, spillLen)
+}
+
+// joinBody returns the blocks of a text document's body part: the
+// headers, the body (what spill moved, then the rest) and the footers.
+// A body spill did not move is the part's array, the headers moved in
+// before its blocks rather than all copied into a new one, which would
+// hold the body twice; a body it moved is copied once into an array of
+// the part's length.
+func (r *reader) joinBody(headers, body, footers []gofastcore.Block) []gofastcore.Block {
+	if len(r.spilled) == 0 {
+		return append(slices.Insert(body, 0, headers...), footers...)
+	}
+	n := len(headers) + len(body) + len(footers)
+	for _, s := range r.spilled {
+		n += len(s)
+	}
+	out := make([]gofastcore.Block, 0, n)
+	out = append(out, headers...)
+	for i, s := range r.spilled {
+		out = append(out, s...)
+		r.spilled[i] = nil // free to go as the copy goes on
+	}
+	r.spilled = nil
+	out = append(out, body...)
+	return append(out, footers...)
 }
 
 // finish adds the warnings a part's reading gave rise to and finishes it
@@ -484,6 +539,7 @@ func (r *reader) blocks(c ctxt, dst *[]gofastcore.Block) {
 	s := &r.s
 	depth := s.Depth()
 	for {
+		r.spill(dst)
 		k := r.next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
 			return
