@@ -44,7 +44,8 @@ func TestFormulaNoValue(t *testing.T) {
 // outline placeholders are not content. Its page-number placeholder
 // shows each slide's number, on a slide that does not show the master's
 // objects too, and its footer placeholder shows the footer the slide
-// names (none here).
+// names (none here). A master page no slide uses is in the stored part
+// (A15).
 func TestMasterPageText(t *testing.T) {
 	auto := `<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="20cm"/></style:page-layout>`
 	hidden := `<style:style style:name="dp-hidden" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="hidden"/></style:style>` +
@@ -71,9 +72,10 @@ func TestMasterPageText(t *testing.T) {
 		page(`draw:style-name="dp-bare"`, "four") + `</office:presentation>`
 	data := bodyDoc(t, slideMIME, hidden, body, member{name: "styles.xml", data: stylesXML(common, auto, master)})
 	doc := extract(t, data, nil)
-	if len(doc.Parts) != 4 {
+	if len(doc.Parts) != 5 {
 		t.Fatalf("%d parts", len(doc.Parts))
 	}
+	check(t, doc.Parts[4].Blocks, "header Never shown")
 	check(t, doc.Parts[0].Blocks, `
 paragraph{hidden} one
 footer{hidden} 1

@@ -133,6 +133,7 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 	}
 	var parts []gofastcore.Part
 	var uses []slideUse
+	var none gofastcore.Part // what is said of a presentation with no slide (addMasters)
 	r.heldHits = map[int][]capHit{}
 	if serr == nil && r.s.Depth() == 3 {
 		s := &r.s
@@ -174,11 +175,11 @@ func (r *reader) presentation(serr error) []gofastcore.Part {
 		serr = s.Err()
 		if serr == nil && !r.stopped && r.ctx.Err() == nil {
 			r.partNo = 0 // the master pages are every slide's
-			r.addMasters(parts, uses)
+			r.addMasters(parts, uses, &none)
 		}
 	}
 	if len(parts) == 0 {
-		parts = append(parts, gofastcore.Part{Kind: kind, Number: 1})
+		parts = append(parts, gofastcore.Part{Kind: kind, Number: 1, Warnings: none.Warnings})
 		r.finish(&parts[0], whole)
 	}
 	for i := range parts {
@@ -547,7 +548,7 @@ type placeholder struct {
 // bounded by maxRepeated: each slide past that says so, the first with
 // the number of slides left without their copy. What bounds left out of
 // a master's own content is said on each slide given it.
-func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
+func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse, noSlide *gofastcore.Part) {
 	want := map[string]int{}
 	for i, u := range uses {
 		if _, ok := want[u.master]; u.read && u.master != "" && !ok {
@@ -572,7 +573,13 @@ func (r *reader) addMasters(parts []gofastcore.Part, uses []slideUse) {
 	// read with a scanner of their own.
 	saved := r.s
 	r.s = xmlscan.Scanner{}
-	masters, lostIn := r.slideMasters(&parts[len(parts)-1], want, unused)
+	// What stops styles.xml is said on the last slide, or with none on
+	// the part a presentation with none has (noSlide).
+	failIn := noSlide
+	if len(parts) > 0 {
+		failIn = &parts[len(parts)-1]
+	}
+	masters, lostIn := r.slideMasters(failIn, want, unused)
 	r.pkg.NoteCuts("styles.xml", &r.s.Stats)
 	r.s.Release()
 	r.s = saved
