@@ -45,6 +45,7 @@ var mimeByExt = map[string]string{
 // shape it comes from (Loc.BBox), as go-fast-ooxml gives it, and the
 // shapes of a group are read in the order core's order puts them in.
 func (r *reader) drawing(c ctxt, dst *[]gofastcore.Block) {
+	c.cell = false // a shape's text is blocks of its own
 	if !r.enter() {
 		r.flat(c, dst)
 		return

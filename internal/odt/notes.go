@@ -28,7 +28,9 @@ type deletion struct {
 // Without it they are dropped, as the empty paragraphs they were written
 // as: a table cell's text is all it has, and a break inside a comment,
 // a speaker's note or a tracked deletion is not a break in the document.
-func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text string, spans []gofastcore.Span, all gofastcore.Display, rest []gofastcore.Block) {
+// cell says the blocks are a spreadsheet cell's, read with ctxt.cell: the
+// white space their lines keep at the ends of the text is kept.
+func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks, cell bool) (text string, spans []gofastcore.Span, all gofastcore.Display, rest []gofastcore.Block) {
 	if len(blocks) == 1 {
 		// One paragraph with no label and no reasons of its own (most
 		// cells): its text as it is.
@@ -42,7 +44,7 @@ func (r *reader) flatten(blocks []gofastcore.Block, keepBreaks bool) (text strin
 	// The blocks are lines of one text, joined by core's Lines: a line
 	// hidden whole goes with the line break that sets it apart, so that
 	// taking the spans out gives the text shown.
-	var lines blocktext.Lines
+	lines := blocktext.Lines{KeepEnds: cell}
 	for i := range blocks {
 		b := &blocks[i]
 		switch {
@@ -91,7 +93,7 @@ func (r *reader) note(p *para, ru run) {
 			r.blocks(ctxt{hidden: reasons(&ru) & gofastcore.DisplayHidden}, &body)
 		}
 	}
-	text, spans, all, rest := r.flatten(body, true)
+	text, spans, all, rest := r.flatten(body, true, false)
 	if markerCut && text != "" {
 		r.lost(capLabel, 1)
 	}
@@ -136,7 +138,7 @@ func (r *reader) annotation(c ctxt, dst *[]gofastcore.Block) {
 			r.blockAt(ctxt{hidden: c.hidden}, &body)
 		}
 	}
-	text, spans, all, rest := r.flatten(body, false)
+	text, spans, all, rest := r.flatten(body, false, false)
 	if text != "" {
 		attrs := map[string]string{gofastcore.AttrNoteType: gofastcore.NoteComment}
 		r.lost(capLabel, cuts)
@@ -234,7 +236,7 @@ func (r *reader) useDeletion(id string, dst *[]gofastcore.Block) {
 		return
 	}
 	r.usedDel[id] = true
-	text, spans, all, rest := r.flatten(d.blocks, false)
+	text, spans, all, rest := r.flatten(d.blocks, false, false)
 	d.blocks = nil
 	if text != "" {
 		attrs := map[string]string{gofastcore.AttrNoteType: gofastcore.NoteDeletion}

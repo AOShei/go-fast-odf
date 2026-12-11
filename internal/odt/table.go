@@ -76,6 +76,7 @@ func (r *reader) table(c ctxt, dst *[]gofastcore.Block) { r.namedTable(c, "", fa
 // (table:use-first-row-styles, as PowerPoint's a:tblPr firstRow) has that
 // row as its header.
 func (r *reader) namedTable(c ctxt, fallback string, inFrame bool, dst *[]gofastcore.Block) {
+	c.cell = false // its cells are a table's, not the sheet cell's
 	var cuts int64
 	name := r.attr(ns.Table, "name")
 	if name == "" {
@@ -177,7 +178,7 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 		inner := ctxt{hidden: c.hidden}
 		var content []gofastcore.Block
 		r.blocks(inner, &content)
-		text, spans, hid, rest := r.flatten(content, false)
+		text, spans, hid, rest := r.flatten(content, false, false)
 		cell.text, cell.hidden = text, hid
 		if r.opts.Spans {
 			// Where the cell links to (Table.Cells), as a sheet's cell
