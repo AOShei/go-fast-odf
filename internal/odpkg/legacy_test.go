@@ -2,7 +2,6 @@ package odpkg
 
 import (
 	"bytes"
-	"compress/flate"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/pbkdf2"
@@ -68,11 +67,11 @@ func TestWindows1252(t *testing.T) {
 // when so is set. It returns the package.
 func legacyMember(t *testing.T, start []byte, so bool, data []byte, iter int) []byte {
 	t.Helper()
-	var comp bytes.Buffer
-	fw, _ := flate.NewWriter(&comp, flate.NoCompression)
-	fw.Write(data)
-	fw.Close()
-	pt := comp.Bytes()
+	// One final stored block (RFC 1951, section 3.2.4), written here:
+	// the cases depend on its exact length, and compress/flate's stored
+	// output is not the same in every Go release (the case of 52 bytes
+	// failed with Go 1.26).
+	pt := append([]byte{1, byte(len(data)), byte(len(data) >> 8), ^byte(len(data)), ^byte(len(data) >> 8)}, data...)
 	salt := []byte("0123456789abcdef")
 	iv := make([]byte, aes.BlockSize)
 	key, err := pbkdf2.Key(sha1.New, string(start), salt, iter, 32)
