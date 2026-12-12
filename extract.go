@@ -248,6 +248,11 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 
 	doc := gofastcore.New("odt")
 	md := meta.Read(pkg)
+	if stopped(md.Err) {
+		// The context's deadline passed, or it was cancelled, while the
+		// key of an encrypted meta.xml was derived.
+		return nil, md.Err
+	}
 	doc.Metadata = md.Metadata
 	warn := func(sev gofastcore.Severity, code, msg string) { doc.Warn(sev, code, msg) }
 	if outer, ok := ctx.Value(innerKey{}).(*odpkg.Package); ok {
@@ -303,6 +308,8 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	defer set.Release()
 	if err := set.ReadStyles(pkg); err != nil {
 		switch {
+		case stopped(err):
+			return nil, err
 		case errors.Is(err, odpkg.ErrBudget):
 			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("styles.xml is cut off there; the styles read before are used"))
 		case errors.Is(err, odpkg.ErrWork):
@@ -507,10 +514,17 @@ func encrypted(pkg *odpkg.Package) bool {
 	return false
 }
 
+// stopped reports whether err is a context's error: key derivation
+// returns context.DeadlineExceeded once the deadline has passed, before
+// the context's Err says so.
+func stopped(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
 // wrap turns a package error into one that wraps the matching shared
 // error.
 func wrap(err error) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if stopped(err) {
 		return err
 	}
 	shared := gofastcore.ErrMalformed
