@@ -36,6 +36,7 @@ const (
 	capAddress
 	capListIDs
 	capPictures
+	capPictureKeys
 	capInline
 	capMetaValue
 	capKeywords
@@ -85,6 +86,7 @@ var caps = [...]capInfo{
 	capAddress:      {what: "addresses longer than 8192 bytes were cut there", unit: "addresses"},
 	capListIDs:      {what: "lists continue one whose identifier or style name was not remembered (past the first " + strconv.Itoa(maxListIDs) + "); their numbering starts again", unit: "lists"},
 	capPictures:     {what: gofastcore.DecodeLimitMessage("pictures were not read"), unit: "pictures", once: true},
+	capPictureKeys:  {what: "pictures were not read: decrypting their members asks for more key-derivation work than the caps on it allow", unit: "pictures", once: true},
 	capInline:       {what: "pictures held in the file in more than " + strconv.Itoa(maxInline>>20) + " MiB of base64 were not read", unit: "pictures", once: true},
 	capMetaValue:    {what: "metadata values longer than " + strconv.Itoa(meta.MaxValueBytes) + " bytes were cut there", unit: "values", doc: true},
 	capKeywords:     {what: "keywords past the first " + strconv.Itoa(meta.MaxKeywords) + " were left out", unit: "keywords", doc: true},

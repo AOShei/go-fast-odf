@@ -140,6 +140,15 @@ func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
 	}
 	c := p.cuts[name]
 	c.MostCuts(st) // every count Cuts adds up, those a later core adds too
+	if c.Flattened > 0 && c.DeepNamed > 0 {
+		// One stream read once with FlattenDeep and once with DeepNames
+		// (styles.xml: its styles, then its master pages): the two
+		// counts are of the same elements, so they are counted once, as
+		// the reading of the master pages, whose text they hold, reads
+		// them.
+		c.DeepNamed = max(c.DeepNamed, c.Flattened)
+		c.Flattened = 0
+	}
 	c.Malformed.Most(&st.Malformed)
 	c.InternalSubsets = max(c.InternalSubsets, st.InternalSubsets)
 	p.cuts[name] = c

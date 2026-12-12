@@ -426,3 +426,12 @@ func (p *Package) Scheme(name string) string {
 	}
 	return cipher
 }
+
+// SetPackageIterationsForTest sets the cap on the PBKDF2 iterations of a
+// package and returns a function that restores it. For tests only; not
+// safe while packages are read.
+func SetPackageIterationsForTest(n int64) (restore func()) {
+	old := maxPackageIterations
+	maxPackageIterations = n
+	return func() { maxPackageIterations = old }
+}

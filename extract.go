@@ -268,6 +268,10 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if rec := pkg.Recovered(); rec != nil {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, rec.Message(clean.Label))
 	}
+	for _, d := range md.Dates {
+		// Read as written, nothing lost: info, as go-fast-pdf says it.
+		repairedAt(doc, gofastcore.SeverityInfo, fmt.Sprintf("the %s of the metadata is not a date that can be read; it is kept as written in Metadata.Extra[%q]", d[0], d[1]))
+	}
 	if n := pkg.Ambiguous(); n > 0 {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputAmbiguous, fmt.Sprintf("%d archive members are named twice or share a name; programs differ in which they read", n))
 	}
@@ -359,8 +363,16 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		case "odg":
 			res.Parts[0].Kind = gofastcore.PartPage
 		}
-	} else if strings.TrimPrefix(format, "f") != byBody[res.Kind] {
-		return nil, fmt.Errorf("gofastodf: a %s file whose body is office:%s: %w", format, res.Kind, gofastcore.ErrMalformed)
+	} else if declared := strings.TrimPrefix(format, "f"); declared != byBody[res.Kind] {
+		// The media type and the body disagree: the body, which holds
+		// the content, is read, and the disagreement said.
+		f, ok := byBody[res.Kind]
+		if !ok {
+			return nil, fmt.Errorf("gofastodf: a %s file whose body is office:%s, which this version does not read: %w", format, res.Kind, gofastcore.ErrUnsupported)
+		}
+		format, mime = f, mimeOf[f]
+		sayOnce(doc, gofastcore.WarnInputAmbiguous, gofastcore.SeverityWarning,
+			fmt.Sprintf("the file's media type says %s (%s), but its body is office:%s; it is read as its body says (%s)", declared, clean.Label(pkg.MIME()), res.Kind, f))
 	}
 	if pkg.Flat() {
 		// A flat file names the kind of document it holds, which is that
@@ -393,6 +405,9 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	}
 	if reload {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(refs.Total(), refs.Detail()))
+	}
+	if msg := unreadPicturesMessage(res.UnreadPictures, res.UnreadPictureCount); msg != "" {
+		streamDamaged(doc, msg)
 	}
 
 	// The parts Options.Parts selects, kept in place rather than copied
@@ -521,16 +536,57 @@ func damagedMessage(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " could not be read to their end; what was read before each is used"
 }
 
+// unreadPicturesMessage says that the bytes of n pictures could not be
+// read, naming those in named with why, or "" for none.
+func unreadPicturesMessage(named []odt.UnreadPicture, n int) string {
+	if n == 0 {
+		return ""
+	}
+	list := make([]string, len(named))
+	for i, p := range named {
+		list[i] = p.Name + " (" + p.Why + ")"
+	}
+	if more := n - len(named); more > 0 {
+		list = append(list, fmt.Sprintf("%d more", more))
+	}
+	what := "the bytes of 1 picture"
+	if n > 1 {
+		what = fmt.Sprintf("the bytes of %d pictures", n)
+	}
+	return what + " could not be read, and are not given: " + strings.Join(list, ", ")
+}
+
+// streamDamaged says msg with input.stream_damaged at severity warning,
+// in the one warning of that code the document has, after the message of
+// one said before.
+func streamDamaged(doc *gofastcore.Document, msg string) {
+	sayOnce(doc, gofastcore.WarnInputStreamDamaged, gofastcore.SeverityWarning, msg)
+}
+
+// sayOnce says msg with code at severity sev, in the one warning of that
+// code the document has (core's rule: a shared code once per document),
+// after the message of one said before; that warning's severity is the
+// highest of what it says.
+func sayOnce(doc *gofastcore.Document, code string, sev gofastcore.Severity, msg string) {
+	for i := range doc.Warnings {
+		if w := &doc.Warnings[i]; w.Code == code {
+			w.Message += "; " + msg
+			w.Severity = max(w.Severity, sev)
+			return
+		}
+	}
+	doc.Warn(sev, code, msg)
+}
+
 // repaired says msg with input.repaired at severity warning, in the one
 // warning of that code the document has (core's rule: a shared code once
 // per document), after the message of one said before.
 func repaired(doc *gofastcore.Document, msg string) {
-	for i := range doc.Warnings {
-		if w := &doc.Warnings[i]; w.Code == gofastcore.WarnInputRepaired {
-			w.Message += "; " + msg
-			w.Severity = max(w.Severity, gofastcore.SeverityWarning)
-			return
-		}
-	}
-	doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, msg)
+	repairedAt(doc, gofastcore.SeverityWarning, msg)
+}
+
+// repairedAt is repaired at severity sev: the one warning's severity is
+// the highest of what it says.
+func repairedAt(doc *gofastcore.Document, sev gofastcore.Severity, msg string) {
+	sayOnce(doc, gofastcore.WarnInputRepaired, sev, msg)
 }
