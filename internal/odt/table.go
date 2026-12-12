@@ -30,13 +30,21 @@ type rowIn struct {
 	header bool
 	hidden gofastcore.Display
 	loc    gofastcore.Location // its element's place, which its repetitions share
+	// after are the blocks its cells hold that are not their text (notes,
+	// comments, drawings): they follow the table when the row is given.
+	after []gofastcore.Block
 }
 
 type tableIn struct {
-	loc   gofastcore.Location // its element's place
-	rows  []rowIn
-	cols  []gofastcore.Display // per column, as far as declared
-	after []gofastcore.Block
+	loc  gofastcore.Location // its element's place
+	rows []rowIn
+	cols []gofastcore.Display // per column, as far as declared
+	// given is how many of rows buildTable gave a copy of: those past a
+	// cut are not given, nor what their cells hold besides their text.
+	given int
+	// colStyles is each column's default cell style
+	// (table:default-cell-style-name), as far as declared.
+	colStyles []string
 	// declared: the table has table:table-header-rows. firstRow: its
 	// first row is its header unless it declares header rows (a table in
 	// a frame whose template styles the first row as a header).
@@ -98,7 +106,9 @@ func (r *reader) namedTable(c ctxt, fallback string, inFrame bool, dst *[]gofast
 		whole(&b, c.hidden)
 		*dst = append(*dst, b) // charged as it was built
 	}
-	*dst = append(*dst, t.after...)
+	for _, row := range t.rows[:t.given] {
+		*dst = append(*dst, row.after...)
+	}
 }
 
 func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
@@ -141,8 +151,10 @@ func (r *reader) tableBody(c ctxt, t *tableIn, header bool) {
 func (r *reader) tableColumn(t *tableIn) {
 	n := min(repeat(r.attr(ns.Table, "number-columns-repeated")), maxCols-len(t.cols))
 	h := visibility(r.attr(ns.Table, "visibility"))
+	def := r.attr(ns.Table, "default-cell-style-name")
 	for range n {
 		t.cols = append(t.cols, h)
+		t.colStyles = append(t.colStyles, def)
 	}
 	r.s.Skip()
 }
@@ -153,6 +165,7 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 	rows := asked(r.attr(ns.Table, "number-rows-repeated"))
 	row := rowIn{repeat: int(min(rows, maxRepeat)), header: header,
 		hidden: visibility(r.attr(ns.Table, "visibility"))}
+	rowStyle := r.attr(ns.Table, "default-cell-style-name")
 	hasText := false
 	var lostCols int64 // cells with text past the last column
 	width := 0
@@ -175,10 +188,24 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 		if string(s.Local()) == "covered-table-cell" {
 			cell.colSpan, cell.rowSpan = 1, 1
 		}
+		// The cell's style: its own, else the row's default, else its
+		// column's, as a sheet's cell takes it.
+		styleName := r.attr(ns.Table, "style-name")
+		if styleName == "" {
+			styleName = rowStyle
+		}
+		if styleName == "" && width < len(t.colStyles) {
+			styleName = t.colStyles[width]
+		}
 		inner := ctxt{hidden: c.hidden}
 		var content []gofastcore.Block
 		r.blocks(inner, &content)
 		text, spans, hid, rest := r.flatten(content, false, false)
+		if text != "" && styleName != "" {
+			// What the cell's style declares (text:display, no ink).
+			cs := r.cellStyle(nil, styleName)
+			hid |= reasons(&run{eff: cs})
+		}
 		cell.text, cell.hidden = text, hid
 		if r.opts.Spans {
 			// Where the cell links to (Table.Cells), as a sheet's cell
@@ -190,7 +217,7 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 				}
 			}
 		}
-		t.after = append(t.after, rest...)
+		row.after = append(row.after, rest...)
 		if text != "" {
 			hasText = true
 			lostCols = satAdd(lostCols, cols-int64(max(cell.repeat, 0)))
@@ -212,6 +239,7 @@ func (r *reader) row(c ctxt, t *tableIn, header bool) {
 // buildTable makes the table block, charging its cells to the budget and
 // the cell limit. It reports false for a table with no text.
 func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
+	t.given = len(t.rows)
 	// The columns that matter end at the last cell with text or a span.
 	width := 0
 	lastRow := -1
@@ -231,6 +259,7 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 	rows := t.rows[:lastRow+1]
 	if !r.budget.Take(gofastcore.BlockCost) {
 		r.stop(textCut)
+		t.given = 0
 		return gofastcore.Block{}, false
 	}
 	tb := &gofastcore.Table{Rows: [][]string{}}
@@ -239,11 +268,12 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 	type span struct{ row, col, rows, cols int }
 	var spans []span
 	cut := false
-	for _, row := range rows {
+	for i, row := range rows {
 		for rep := 0; rep < row.repeat && !cut; rep++ {
 			if r.maxCells >= 0 && r.cells+int64(width) > r.maxCells {
 				r.stop("the limit on table cells was reached; the document is cut off there")
 				cut = true
+				t.given = i + min(rep, 1) // a row given once is given
 				break
 			}
 			cells := make([]string, width)
@@ -272,6 +302,7 @@ func (r *reader) buildTable(t *tableIn) (gofastcore.Block, bool) {
 			if !r.budget.Take(need) {
 				r.stop(textCut)
 				cut = true
+				t.given = i + min(rep, 1)
 				// Regions recorded for this row go with it.
 				kept := tb.Display[:0]
 				for _, h := range tb.Display {

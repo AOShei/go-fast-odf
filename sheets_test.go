@@ -214,7 +214,7 @@ func TestPresentation(t *testing.T) {
 	}
 	check(t, s1.Blocks, `
 heading1 The Title
-list_item1[•] Point
+list_item1 Point
 paragraph Upper right
 paragraph Lower left
 paragraph Shape ghost
@@ -278,4 +278,44 @@ image dot`)
 	if odp.Source.Format != "fodp" || odp.Parts[0].Name != "T" {
 		t.Errorf("fodp %+v", odp.Source)
 	}
+}
+
+// A covered cell (one a merge spans) keeps what it holds in its own cell
+// of the grid, as a text document's table keeps it, with its value and
+// formula under -cells, and no display reason: the file states it. Its
+// text was dropped.
+func TestSheetCoveredCellKept(t *testing.T) {
+	body := `<office:spreadsheet><table:table table:name="S"><table:table-row>` +
+		cell("Merged", `table:number-columns-spanned="2"`) +
+		`<table:covered-table-cell office:value-type="float" office:value="7" table:formula="of:=3+4"><text:p>7,00</text:p></table:covered-table-cell>` +
+		cell("C1") + `</table:table-row>` +
+		`<table:table-row>` + cell("A2") + cell("B2") + `</table:table-row></table:table></office:spreadsheet>`
+	doc := extract(t, bodyDoc(t, sheetMIME, "", body), &gofastcore.Options{Cells: true})
+	b := doc.Parts[0].Blocks
+	check(t, b, `
+table |Merged|7,00|C1 |A2|B2|`)
+	tb := b[0].Table
+	if len(tb.Merges) != 1 || tb.Merges[0] != (gofastcore.Merge{Row: 0, Col: 0, RowSpan: 1, ColSpan: 2}) || len(tb.Display) != 0 || b[0].Display != 0 {
+		t.Errorf("merges %+v, display %+v %v", tb.Merges, tb.Display, b[0].Display)
+	}
+	var detail *gofastcore.CellDetail
+	for i := range tb.Cells {
+		if c := &tb.Cells[i]; c.Row == 0 && c.Col == 1 {
+			detail = c
+		}
+	}
+	if detail == nil || detail.Formula != "of:=3+4" || detail.Type != gofastcore.CellNumber || detail.Value != "7" {
+		t.Errorf("covered cell's detail %+v of %+v", detail, tb.Cells)
+	}
+}
+
+// A negative time keeps its sign: -PT1H30M is -01:30:00, as a difference
+// of times is; it was 01:30:00.
+func TestSheetNegativeTime(t *testing.T) {
+	body := `<office:spreadsheet><table:table table:name="S"><table:table-row>` +
+		`<table:table-cell office:value-type="time" office:time-value="-PT01H30M00S"><text:p>-01:30</text:p></table:table-cell>` +
+		`</table:table-row></table:table></office:spreadsheet>`
+	doc := extract(t, bodyDoc(t, sheetMIME, "", body), nil)
+	check(t, doc.Parts[0].Blocks, `
+table |-01:30:00`)
 }

@@ -284,9 +284,15 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if pkg.ManifestFull() {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("META-INF/manifest.xml has more than %d entries; the rest were not read", odpkg.MaxManifestEntries))
 	}
+	// The streams that could not be opened at all, with why.
+	var unopened []string
 	switch {
 	case md.Budget:
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("meta.xml is cut off there; the properties read before are kept"))
+	case errors.Is(md.Err, odpkg.ErrWork):
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "meta.xml is not read, so the document properties are not given: "+errReason(md.Err))
+	case md.Err != nil && unopenedReason(md.Err) != "":
+		unopened = append(unopened, "meta.xml ("+unopenedReason(md.Err)+")")
 	case md.Damaged:
 		damaged = append(damaged, "meta.xml")
 	}
@@ -296,14 +302,19 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	set := style.Get()
 	defer set.Release()
 	if err := set.ReadStyles(pkg); err != nil {
-		if errors.Is(err, odpkg.ErrBudget) {
+		switch {
+		case errors.Is(err, odpkg.ErrBudget):
 			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("styles.xml is cut off there; the styles read before are used"))
-		} else {
+		case errors.Is(err, odpkg.ErrWork):
+			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "styles.xml is not read, so its styles are not used: "+errReason(err))
+		case unopenedReason(err) != "":
+			unopened = append(unopened, "styles.xml ("+unopenedReason(err)+")")
+		default:
 			damaged = append(damaged, "styles.xml")
 		}
 	}
-	if len(damaged) > 0 {
-		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, damagedMessage(damaged))
+	if len(damaged) > 0 || len(unopened) > 0 {
+		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, damagedMessage(damaged, unopened))
 	}
 	if set.Truncated {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("the document defines more than %d styles; the rest are not used", style.MaxStyles))
@@ -324,6 +335,9 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	// over unread (one out of place: inside or after the root element, or
 	// after another) and what it read past that breaks a rule of XML,
 	// kept as written, in the document's one input.repaired warning.
+	if msg := legacyMessage(pkg); msg != "" {
+		repaired(doc, msg)
+	}
 	st := pkg.Cuts()
 	if st.Cuts() > 0 {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, st.CutMessage())
@@ -469,6 +483,9 @@ func (e *Extractor) extractWhole(ctx context.Context, pkg *odpkg.Package, decode
 	}
 	doc.Source.Size = size
 	doc.Metadata.Encrypted = true
+	if msg := legacyMessage(pkg); msg != "" {
+		repaired(doc, msg) // the member that holds the package
+	}
 	return doc, nil
 }
 
@@ -529,11 +546,62 @@ func controlsMessage(n, meta, text int) string {
 }
 
 // damagedMessage says which streams could not be read to their end.
-func damagedMessage(names []string) string {
-	if len(names) == 1 {
-		return names[0] + " could not be read to its end; what was read before is used"
+func damagedMessage(names, unopened []string) string {
+	var msg []string
+	switch len(names) {
+	case 0:
+	case 1:
+		msg = append(msg, names[0]+" could not be read to its end; what was read before is used")
+	default:
+		msg = append(msg, strings.Join(names[:len(names)-1], ", ")+" and "+names[len(names)-1]+" could not be read to their end; what was read before each is used")
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " could not be read to their end; what was read before each is used"
+	switch len(unopened) {
+	case 0:
+	case 1:
+		msg = append(msg, unopened[0]+" could not be opened, and is not read")
+	default:
+		msg = append(msg, strings.Join(unopened[:len(unopened)-1], ", ")+" and "+unopened[len(unopened)-1]+" could not be opened, and are not read")
+	}
+	return strings.Join(msg, "; ")
+}
+
+// unopenedReason says why an encrypted stream could not be opened, for
+// err from opening it: the password given does not match its checksum,
+// or its encryption is one this version does not decrypt. It is "" for
+// any other error.
+func unopenedReason(err error) string {
+	switch {
+	case errors.Is(err, odpkg.ErrWrongPassword):
+		return "the password given does not match its checksum"
+	case errors.Is(err, odpkg.ErrCipher):
+		return "encrypted in a way this version does not decrypt: " + strings.TrimPrefix(errReason(err), "unsupported encryption: ")
+	}
+	return ""
+}
+
+// legacyMessage says how many encrypted members opened only as
+// LibreOffice opens files that older writers made wrongly, and how, or ""
+// if none did.
+func legacyMessage(pkg *odpkg.Package) string {
+	var ways []string
+	if n := pkg.LegacyMembers(odpkg.LegacySHA1); n > 0 {
+		ways = append(ways, fmt.Sprintf("%d with the start key and checksum taken with the SHA-1 of StarOffice and OpenOffice.org, which is wrong for data of some lengths (LibreOffice bug tdf#114939)", n))
+	}
+	if n := pkg.LegacyMembers(odpkg.LegacySHA256); n > 0 {
+		ways = append(ways, fmt.Sprintf("%d with a start key taken with SHA-256 where the manifest names SHA-1, as LibreOffice up to 3.6 wrote some files", n))
+	}
+	if n := pkg.LegacyMembers(odpkg.LegacyWindows1252); n > 0 {
+		ways = append(ways, fmt.Sprintf("%d with the password in Windows-1252 and the SHA-1 of StarOffice, as OpenOffice.org 1 made the key", n))
+	}
+	if len(ways) == 0 {
+		return ""
+	}
+	return "encrypted members that do not open as the manifest says were opened as LibreOffice opens them: " + strings.Join(ways, "; ")
+}
+
+// errReason is the message of a package error, for a warning.
+func errReason(err error) string {
+	return clean.Label(strings.TrimPrefix(err.Error(), "odpkg: "))
 }
 
 // unreadPicturesMessage says that the bytes of n pictures could not be

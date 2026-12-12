@@ -126,7 +126,7 @@ func sealed(t *testing.T, pw string, data []byte, iter int, badSum bool) (ct []b
 // with the number of pictures; one whose checksum the password does not
 // match is input.stream_damaged. Both were left out with nothing said.
 func TestEncryptedPictureBytes(t *testing.T) {
-	defer odpkg.SetPackageIterationsForTest(25)()
+	defer odpkg.SetPackageIterationsForTest(35)()
 	const pw = "go-fast"
 	body := `<text:p>a<draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>` +
 		`<text:p>b<draw:frame><draw:image xlink:href="Pictures/b.png"/></draw:frame></text:p>` +
@@ -156,8 +156,10 @@ func TestEncryptedPictureBytes(t *testing.T) {
 	w, _ = zw.CreateHeader(&zip.FileHeader{Name: "META-INF/manifest.xml", Method: zip.Store})
 	w.Write([]byte(manifest + `</manifest:manifest>`))
 	zw.Close()
-	// content.xml and a.png take 20 iterations of the 25: b.png and
-	// c.png pass the cap. a.png's checksum does not match.
+	// content.xml takes 10 iterations of the 35, and a.png, whose checksum
+	// does not match, 20: 10 as its manifest says and 10 with a SHA-256
+	// start key, as LibreOffice tries such a member (the other ways give
+	// the same key for this password). b.png and c.png pass the cap.
 	doc := extract(t, buf.Bytes(), &gofastcore.Options{Password: pw, Images: gofastcore.ImagesData})
 	if w := warningOf(doc, gofastcore.WarnInputStreamDamaged); w == nil || w.Message != "the bytes of 1 picture could not be read, and are not given: Pictures/a.png (the password given does not match its checksum)" {
 		t.Errorf("input.stream_damaged %+v", w)
