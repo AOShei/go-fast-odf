@@ -214,7 +214,7 @@ func TestPresentation(t *testing.T) {
 	}
 	check(t, s1.Blocks, `
 heading1 The Title
-list_item1[•] Point
+list_item1 Point
 paragraph Upper right
 paragraph Lower left
 paragraph Shape ghost

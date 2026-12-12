@@ -74,7 +74,7 @@ func TestThematicBreaksOutsideBody(t *testing.T) {
 header Head
 thematic_break
 header Head two
-list_item1[•] Item
+list_item1 Item
 thematic_break
 paragraph Frame
 paragraph In box
