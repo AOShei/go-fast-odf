@@ -573,10 +573,6 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		// Past the last column read, a cell is read as any other, to
 		// count it if it holds something, and then left out.
 		past := pastRow || col >= maxSheetCols
-		if past && covered {
-			s.Skip()
-			continue
-		}
 		reps := int(min(wantCols, maxRepeat))
 		c := sheetCell{rows: 1, cols: 1}
 		if !covered {
@@ -668,8 +664,11 @@ func (r *reader) sheetRow(sh *sheetIn, row *int) {
 		for _, b := range drawn {
 			notes = append(notes, placed{row: top, col: col, drawn: true, block: b})
 		}
+		// A covered cell (one a merge spans) is a cell of its own in the
+		// grid, its text and value kept where the file puts them, as a
+		// text document's table keeps them.
 		has := holds(&c, nil) || c.rows > 1 || c.cols > 1
-		if covered || !has {
+		if !has {
 			col = min(col+reps, maxSheetCols)
 		} else {
 			kept := int64(min(reps, maxSheetCols-col))
@@ -967,12 +966,13 @@ func cellType(vt string) gofastcore.CellType {
 
 // isoValue writes a date or time value in ISO 8601: a date as it is
 // (xsd:date or xsd:dateTime), a time from its duration form
-// (PT14H30M00S) as 14:30:00.
+// (PT14H30M00S) as 14:30:00, a negative one (-PT1H30M) with its sign
+// (-01:30:00).
 func isoValue(vt, v string) string {
 	if vt == "date" {
 		return v
 	}
-	d := strings.TrimPrefix(v, "-")
+	d, neg := strings.CutPrefix(v, "-")
 	if !strings.HasPrefix(d, "P") {
 		return ""
 	}
@@ -1018,7 +1018,11 @@ func isoValue(vt, v string) string {
 		}
 		d = d[i+1:]
 	}
-	return fmt.Sprintf("%02d:%02d:%s", h+24*days, m, sec)
+	sign := ""
+	if neg {
+		sign = "-"
+	}
+	return fmt.Sprintf("%s%02d:%02d:%s", sign, h+24*days, m, sec)
 }
 
 // ColName writes a column index from 0 as letters: A, Z, AA.
