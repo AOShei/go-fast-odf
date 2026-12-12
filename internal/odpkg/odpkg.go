@@ -111,7 +111,8 @@ type Package struct {
 	argonWork atomic.Int64    // Argon2 KiB-passes spent
 	shared    *Package        // whose totals key derivation is charged to, or nil
 	keyMu     sync.Mutex
-	keys      map[string][]byte // derived keys, by member
+	keys      map[string]memberKey    // the keys that opened members, by member
+	legacy    [numLegacy]atomic.Int64 // members opened only in a Legacy way, by way
 	cutMu     sync.Mutex
 	cuts      map[string]xmlscan.Stats // what the scanner's bounds cut, and what breaks a rule of XML, by stream (NoteCuts)
 }
@@ -140,6 +141,15 @@ func (p *Package) NoteCuts(name string, st *xmlscan.Stats) {
 	}
 	c := p.cuts[name]
 	c.MostCuts(st) // every count Cuts adds up, those a later core adds too
+	if c.Flattened > 0 && c.DeepNamed > 0 {
+		// One stream read once with FlattenDeep and once with DeepNames
+		// (styles.xml: its styles, then its master pages): the two
+		// counts are of the same elements, so they are counted once, as
+		// the reading of the master pages, whose text they hold, reads
+		// them.
+		c.DeepNamed = max(c.DeepNamed, c.Flattened)
+		c.Flattened = 0
+	}
 	c.Malformed.Most(&st.Malformed)
 	c.InternalSubsets = max(c.InternalSubsets, st.InternalSubsets)
 	p.cuts[name] = c

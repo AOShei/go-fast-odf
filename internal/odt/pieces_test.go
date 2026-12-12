@@ -362,7 +362,8 @@ func TestCellValues(t *testing.T) {
 		{"time", "PT5S", "00:00:05"},
 		{"time", "PT1H2M3.5S", "01:02:03.5"},
 		{"time", "P1DT2H", "26:00:00"},
-		{"time", "-PT1H", "01:00:00"},
+		{"time", "-PT1H", "-01:00:00"},
+		{"time", "-P1DT2H30M", "-26:30:00"},
 		{"time", "14:30", ""},
 		{"time", "PTxH", ""},
 	} {

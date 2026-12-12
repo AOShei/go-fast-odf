@@ -23,6 +23,8 @@ type Result struct {
 	Damaged bool
 	// Budget says the decompression limit was reached while reading it.
 	Budget bool
+	// Err is why the stream could not be opened, or nil.
+	Err error
 	// What the bounds left out: values cut at MaxValueBytes, keywords
 	// and user-defined properties past MaxKeywords and MaxUserDefined,
 	// names (language, generator, authors, property names) cut at the
@@ -33,6 +35,11 @@ type Result struct {
 	// Refresh is the address an auto-reload element tells a reader to
 	// load, or "".
 	Refresh string
+	// Dates are the dates (dc:date, meta:creation-date) that are not a
+	// date that can be read, kept as written in Metadata.Extra under the
+	// element's name ("date", "creation-date"): each the element, for a
+	// warning, and its key.
+	Dates [][2]string
 	// Custom are the user-defined properties (meta:user-defined), in the
 	// order of the file: given as blocks of the stored part, with the
 	// stored kind custom_property, as every go-fast library gives the
@@ -69,6 +76,7 @@ func Read(pkg *odpkg.Package) Result {
 	if err != nil {
 		res.Damaged = !errors.Is(err, odpkg.ErrEncrypted)
 		res.Budget = errors.Is(err, odpkg.ErrBudget)
+		res.Err = err
 		return res
 	}
 	defer c.Close()
@@ -123,9 +131,9 @@ func ReadFrom(s *xmlscan.Scanner, res *Result) {
 		case space == ns.Meta && local == "initial-creator":
 			initial = value(s, res)
 		case space == ns.DC && local == "date":
-			m.Modified = parseTime(value(s, res))
+			m.Modified = res.date(m, "date", "dc:date", value(s, res))
 		case space == ns.Meta && local == "creation-date":
-			m.Created = parseTime(value(s, res))
+			m.Created = res.date(m, "creation-date", "meta:creation-date", value(s, res))
 		case space == ns.Meta && local == "print-date":
 			extra(m, "print_date", value(s, res))
 		case space == ns.Meta && local == "printed-by":
@@ -159,8 +167,10 @@ func ReadFrom(s *xmlscan.Scanner, res *Result) {
 			// reuses the scanner's buffer.
 			name, _ := s.Attr(ns.Meta, "name")
 			raw := string(name)
+			// One with no value, or no name, is kept as the file
+			// states it; one with neither holds nothing to give.
 			v := value(s, res)
-			if v == "" || clean.Label(raw) == "" {
+			if v == "" && clean.Label(raw) == "" {
 				continue
 			}
 			if users >= MaxUserDefined {
@@ -234,6 +244,18 @@ func extra(m *gofastcore.Metadata, key, v string) {
 		m.Extra = map[string]string{}
 	}
 	m.Extra[key] = v
+}
+
+// date reads a date, v, of element what: one that is not a date that can
+// be read is kept as written in Metadata.Extra under key, and noted in
+// Dates.
+func (res *Result) date(m *gofastcore.Metadata, key, what, v string) time.Time {
+	t := parseTime(v)
+	if t.IsZero() && v != "" {
+		extra(m, key, v)
+		res.Dates = append(res.Dates, [2]string{what, key})
+	}
+	return t
 }
 
 // parseTime reads an xsd:dateTime or xsd:date. Without a zone the time is

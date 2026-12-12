@@ -130,9 +130,31 @@ func (l *listCtx) ordered() bool {
 	return lv.Kind == 'n' && lv.Format != ""
 }
 
+// listStyle returns the list style that labels the item: its list's, or
+// else its paragraph's; nil if there is none.
+func (it *itemCtx) listStyle() *style.ListStyle {
+	if it.list.style != nil {
+		return it.list.style
+	}
+	return it.style
+}
+
+// useParagraph takes the list style the item's paragraph names, ps, when
+// the item's list has none.
+func (it *itemCtx) useParagraph(r *reader, ps *style.Resolved) {
+	if it.list.style == nil && it.style == nil && ps.ListStyle != "" {
+		it.style = r.set.List(r.sc, ps.ListStyle)
+	}
+}
+
 // itemCtx is the list item whose first paragraph is being read.
 type itemCtx struct {
-	list  *listCtx
+	list *listCtx
+	// style is the list style the paragraph's style names
+	// (style:list-style-name), which labels the item when neither its
+	// list nor a list around it has one (ODF 1.3 part 3, section 5.3.2),
+	// or nil.
+	style *style.ListStyle
 	depth int
 	start int // a start value the item sets, or -1
 	label string
@@ -143,11 +165,19 @@ type itemCtx struct {
 // marker counts the item and returns its label.
 func (it *itemCtx) marker() (string, bool) {
 	if it.done {
-		return it.label, it.list.ordered()
+		lv := it.listStyle().Level(it.depth)
+		return it.label, lv.Kind == 'n' && lv.Format != ""
 	}
 	it.done = true
 	l := it.list
-	lv := l.style.Level(it.depth)
+	ls := it.listStyle()
+	if ls == nil {
+		// No list style at all: an item with no label, rather than one
+		// the file does not give.
+		it.label = ""
+		return "", false
+	}
+	lv := ls.Level(it.depth)
 	switch lv.Kind {
 	case 'b':
 		it.label, it.cut = clean.LabelCut(lv.Bullet)
@@ -164,10 +194,10 @@ func (it *itemCtx) marker() (string, bool) {
 			l.count.restart(it.depth, it.start)
 		}
 		l.count.next(it.depth, start)
-		it.label, it.cut = clean.LabelCut(formatNumber(l.style, l.count, it.depth, lv))
+		it.label, it.cut = clean.LabelCut(formatNumber(ls, l.count, it.depth, lv))
 		return it.label, lv.Format != ""
 	}
-	// No level style: a plain bullet.
+	// A list style with no style for the level: a plain bullet.
 	it.label = "•"
 	return it.label, false
 }
@@ -351,6 +381,8 @@ func (r *reader) item(c ctxt, l *listCtx, it *itemCtx, dst *[]gofastcore.Block) 
 				first = false
 				if it != nil {
 					use = it
+					ps := r.paraStyle()
+					use.useParagraph(r, &ps)
 					if given != "" {
 						use.marker() // counted all the same
 						use.label, use.cut = given, givenCut
@@ -412,6 +444,8 @@ func (r *reader) numberedParagraph(c ctxt, dst *[]gofastcore.Block) {
 			v, _ := clean.String(s.AppendText(nil), clean.Prose)
 			given, givenCut = clean.LabelCut(v)
 		case s.Space() == ns.Text && (string(s.Local()) == "p" || string(s.Local()) == "h"):
+			ps := r.paraStyle()
+			it.useParagraph(r, &ps)
 			if given != "" {
 				it.marker()
 				it.label, it.cut = given, givenCut

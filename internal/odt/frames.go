@@ -2,6 +2,7 @@ package odt
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -592,16 +593,27 @@ func (r *reader) imageAt(c ctxt, alt string, dst *[]gofastcore.Block) bool {
 		name := odpkg.Resolve(href)
 		if name == "" || !r.pkg.Has(name) {
 			b.Image.ID = r.label(name)
+			if r.opts.Images == gofastcore.ImagesData && name != "" {
+				r.unreadPicture(name, odpkg.ErrNotFound)
+			}
 			break
 		}
 		info := r.imageInfo(name)
 		b.Image.ID, b.Image.MIME, b.Image.Width, b.Image.Height = name, info.mime, info.width, info.height
 		if r.opts.Images == gofastcore.ImagesData && !r.dataSent[name] {
-			if data, err := r.readMember(name); err == nil {
+			data, err := r.readMember(name)
+			switch {
+			case err == nil:
 				b.Image.Data = data
 				r.dataSent[name] = true
-			} else if errors.Is(err, odpkg.ErrBudget) {
+			case errors.Is(err, odpkg.ErrBudget):
 				r.lost(capPictures, 1)
+			case errors.Is(err, odpkg.ErrWork):
+				r.lost(capPictureKeys, 1)
+			case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+				// The reading stops with the context's error.
+			default:
+				r.unreadPicture(name, err)
 			}
 		}
 	case len(inline) > 0:
@@ -707,6 +719,45 @@ func (r *reader) imageInfo(name string) imageInfo {
 		r.images[name] = info
 	}
 	return info
+}
+
+// UnreadPicture is a member whose bytes Options.ImagesData asked for and
+// that could not be read: the picture is given without them.
+type UnreadPicture struct {
+	Name string // the member's name, made a label
+	Why  string // why, said for a warning
+}
+
+// maxUnreadPictures bounds the pictures UnreadPictures names; the others
+// are counted.
+const maxUnreadPictures = 16
+
+// unreadPicture records that the bytes of member name could not be read,
+// for err, once for each member.
+func (r *reader) unreadPicture(name string, err error) {
+	if r.unreadSeen[name] {
+		return
+	}
+	if r.unreadSeen == nil {
+		r.unreadSeen = map[string]bool{}
+	}
+	r.unreadSeen[name] = true
+	r.unreadPics++
+	if len(r.unreadNamed) >= maxUnreadPictures {
+		return
+	}
+	why := "damaged"
+	switch {
+	case errors.Is(err, odpkg.ErrNotFound):
+		why = "not in the package"
+	case errors.Is(err, odpkg.ErrWrongPassword):
+		why = "the password given does not match its checksum"
+	case errors.Is(err, odpkg.ErrCipher):
+		why = "encrypted in a way this version does not decrypt"
+	case errors.Is(err, odpkg.ErrEncrypted):
+		why = "encrypted, and no password was given"
+	}
+	r.unreadNamed = append(r.unreadNamed, UnreadPicture{Name: clean.Label(name), Why: why})
 }
 
 func (r *reader) readMember(name string) ([]byte, error) {

@@ -186,11 +186,9 @@ func (p *Package) context() context.Context {
 	return p.ctx
 }
 
-// key derives the key of a member, charging the work to the package.
-func (p *Package) key(c *cipherSpec) ([]byte, error) {
-	h := c.start()
-	h.Write([]byte(p.password))
-	start := h.Sum(nil)
+// derive derives the key of a member from its start key, charging the
+// work to the package.
+func (p *Package) derive(c *cipherSpec, start []byte) ([]byte, error) {
 	if c.argon {
 		return p.argonKey(c, start)
 	}
@@ -198,6 +196,64 @@ func (p *Package) key(c *cipherSpec) ([]byte, error) {
 		return nil, fmt.Errorf("%w: the members ask for more than %d PBKDF2 iterations in all", ErrWork, maxPackageIterations)
 	}
 	return pbkdf2SHA1(p.context(), start, c.salt, c.iter, c.keySize)
+}
+
+// Legacy is how a member's start key and checksum are made when what the
+// manifest says does not open it: the ways LibreOffice tries after, in
+// its order, for a member whose start key is SHA-1
+// (ZipPackageStream::getDataStream).
+type Legacy int
+
+const (
+	// asDeclared: as the manifest says.
+	asDeclared Legacy = iota
+	// LegacySHA1: the start key and a SHA-1 checksum by the SHA-1 of
+	// StarOffice and OpenOffice.org (starOfficeSHA1), from the password
+	// in UTF-8 (LibreOffice bug tdf#114939).
+	LegacySHA1
+	// LegacySHA256: the start key by SHA-256 although the manifest names
+	// SHA-1, as LibreOffice up to 3.6 wrote some files (LibreOffice bugs
+	// fdo#47482, rhbz#1013844).
+	LegacySHA256
+	// LegacyWindows1252: as LegacySHA1, from the password in
+	// Windows-1252, as OpenOffice.org 1 wrote it.
+	LegacyWindows1252
+	numLegacy
+)
+
+// startKey is the start key a password gives with way l, and whether the
+// checksum is then taken with the SHA-1 of StarOffice.
+func (c *cipherSpec) startKey(password string, l Legacy) (start []byte, soSum bool) {
+	switch l {
+	case LegacySHA1:
+		k := starOfficeSHA1([]byte(password))
+		return k[:], true
+	case LegacySHA256:
+		k := sha256.Sum256([]byte(password))
+		return k[:], false
+	case LegacyWindows1252:
+		k := starOfficeSHA1(windows1252(password))
+		return k[:], true
+	}
+	h := c.start()
+	h.Write([]byte(password))
+	return h.Sum(nil), false
+}
+
+// memberKey is the key that opened a member, and whether its checksum
+// was taken with the SHA-1 of StarOffice.
+type memberKey struct {
+	key []byte
+	so  bool
+}
+
+// LegacyMembers returns how many members were opened only in way l
+// (LegacySHA1, LegacySHA256 or LegacyWindows1252).
+func (p *Package) LegacyMembers(l Legacy) int64 {
+	if l <= asDeclared || l >= numLegacy {
+		return 0
+	}
+	return p.legacy[l].Load()
 }
 
 // pbkdf2SHA1 is PBKDF2 with HMAC-SHA1 (RFC 8018, section 5.2), as
@@ -230,6 +286,10 @@ func pbkdf2SHA1(ctx context.Context, password, salt []byte, iter, keyLen int) ([
 }
 
 // decrypt returns a member's plaintext: still compressed, as raw DEFLATE.
+// A member whose start key is SHA-1 and which what the manifest says does
+// not open is tried as LibreOffice tries it (Legacy), each way's key
+// derivation charged as any; a key one way gives that another gave is not
+// derived again.
 func (p *Package) decrypt(name string, ct []byte) ([]byte, error) {
 	e := p.manifest[name].Encryption
 	c, err := resolve(e)
@@ -237,20 +297,75 @@ func (p *Package) decrypt(name string, ct []byte) ([]byte, error) {
 		return nil, err
 	}
 	p.keyMu.Lock()
-	key, ok := p.keys[name]
+	mk, ok := p.keys[name]
 	p.keyMu.Unlock()
-	if !ok {
-		if key, err = p.key(c); err != nil {
+	if ok {
+		return c.open(name, mk.key, mk.so, ct)
+	}
+	ways := []Legacy{asDeclared}
+	if c.start().Size() == sha1.Size {
+		ways = append(ways, LegacySHA1, LegacySHA256, LegacyWindows1252)
+	}
+	type tried struct {
+		start []byte
+		so    bool
+	}
+	var done []tried
+	keys := map[string][]byte{}
+	err = ErrWrongPassword
+	for _, l := range ways {
+		start, so := c.startKey(p.password, l)
+		so = so && c.soSum()
+		seen := false
+		for _, t := range done {
+			if bytes.Equal(t.start, start) && t.so == so {
+				seen = true
+			}
+		}
+		if seen {
+			continue
+		}
+		done = append(done, tried{start, so})
+		key, ok := keys[string(start)]
+		if !ok {
+			if key, err = p.derive(c, start); err != nil {
+				return nil, err
+			}
+			keys[string(start)] = key
+		}
+		var pt []byte
+		pt, err = c.open(name, key, so, ct)
+		if errors.Is(err, ErrWrongPassword) {
+			continue
+		}
+		if err != nil {
 			return nil, err
 		}
 		p.keyMu.Lock()
 		if p.keys == nil {
-			p.keys = map[string][]byte{}
+			p.keys = map[string]memberKey{}
 		}
-		p.keys[name] = key
+		p.keys[name] = memberKey{key, so}
 		p.keyMu.Unlock()
+		if l != asDeclared {
+			p.legacy[l].Add(1)
+		}
+		return pt, nil
 	}
+	return nil, err
+}
+
+// soSum says whether the checksum is one the SHA-1 of StarOffice can
+// make: a SHA-1 checksum.
+func (c *cipherSpec) soSum() bool {
+	return c.sum != nil && c.sum().Size() == sha1.Size
+}
+
+// open decrypts a member with key, and checks its checksum, taken with
+// the SHA-1 of StarOffice when so is set.
+func (c *cipherSpec) open(name string, key []byte, so bool, ct []byte) ([]byte, error) {
 	var pt []byte
+	var err error
 	switch c.mode {
 	case "cbc":
 		if len(ct) == 0 || len(ct)%aes.BlockSize != 0 {
@@ -270,7 +385,7 @@ func (p *Package) decrypt(name string, ct []byte) ([]byte, error) {
 		}
 		// For data under 1K, writers differ on whether the digest covers
 		// the padding; either is taken.
-		if !checksumOK(c, pt) && (pad == 0 || !checksumOK(c, pt[:len(pt)-pad])) {
+		if !c.checksumOK(pt, so) && (pad == 0 || !c.checksumOK(pt[:len(pt)-pad], so)) {
 			return nil, ErrWrongPassword
 		}
 		if pad == 0 {
@@ -292,11 +407,13 @@ func (p *Package) decrypt(name string, ct []byte) ([]byte, error) {
 		if len(ct) < aead.Overhead() {
 			return nil, fmt.Errorf("%w: %s: encrypted data of %d bytes is shorter than its tag", ErrDamaged, clean.Label(name), len(ct))
 		}
-		pt, err = aead.Open(ct[:0], c.iv, ct, nil)
+		// Opened into a buffer of its own: the ciphertext is tried
+		// again with another key when this one fails.
+		pt, err = aead.Open(nil, c.iv, ct, nil)
 		if err != nil {
 			return nil, ErrWrongPassword
 		}
-		if c.sum != nil && !checksumOK(c, pt) {
+		if c.sum != nil && !c.checksumOK(pt, so) {
 			return nil, ErrWrongPassword
 		}
 	case "blowfish":
@@ -304,7 +421,7 @@ func (p *Package) decrypt(name string, ct []byte) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !checksumOK(c, pt) {
+		if !c.checksumOK(pt, so) {
 			return nil, ErrWrongPassword
 		}
 	}
@@ -313,9 +430,15 @@ func (p *Package) decrypt(name string, ct []byte) ([]byte, error) {
 
 // checksumOK checks the digest of the first 1024 bytes of the decrypted,
 // still compressed data against the manifest's.
-func checksumOK(c *cipherSpec, pt []byte) bool {
+// With so, a SHA-1 checksum is taken with the SHA-1 of StarOffice.
+func (c *cipherSpec) checksumOK(pt []byte, so bool) bool {
+	data := pt[:min(len(pt), 1024)]
+	if so {
+		sum := starOfficeSHA1(data)
+		return subtle.ConstantTimeCompare(sum[:], c.checksum) == 1
+	}
 	h := c.sum()
-	h.Write(pt[:min(len(pt), 1024)])
+	h.Write(data)
 	return subtle.ConstantTimeCompare(h.Sum(nil), c.checksum) == 1
 }
 
@@ -427,4 +550,13 @@ func (p *Package) Scheme(name string) string {
 		return cipher + " with a key by Argon2id"
 	}
 	return cipher
+}
+
+// SetPackageIterationsForTest sets the cap on the PBKDF2 iterations of a
+// package and returns a function that restores it. For tests only; not
+// safe while packages are read.
+func SetPackageIterationsForTest(n int64) (restore func()) {
+	old := maxPackageIterations
+	maxPackageIterations = n
+	return func() { maxPackageIterations = old }
 }

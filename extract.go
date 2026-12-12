@@ -268,6 +268,10 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if rec := pkg.Recovered(); rec != nil {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, rec.Message(clean.Label))
 	}
+	for _, d := range md.Dates {
+		// Read as written, nothing lost: info, as go-fast-pdf says it.
+		repairedAt(doc, gofastcore.SeverityInfo, fmt.Sprintf("the %s of the metadata is not a date that can be read; it is kept as written in Metadata.Extra[%q]", d[0], d[1]))
+	}
 	if n := pkg.Ambiguous(); n > 0 {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputAmbiguous, fmt.Sprintf("%d archive members are named twice or share a name; programs differ in which they read", n))
 	}
@@ -280,9 +284,15 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if pkg.ManifestFull() {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("META-INF/manifest.xml has more than %d entries; the rest were not read", odpkg.MaxManifestEntries))
 	}
+	// The streams that could not be opened at all, with why.
+	var unopened []string
 	switch {
 	case md.Budget:
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("meta.xml is cut off there; the properties read before are kept"))
+	case errors.Is(md.Err, odpkg.ErrWork):
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "meta.xml is not read, so the document properties are not given: "+errReason(md.Err))
+	case md.Err != nil && unopenedReason(md.Err) != "":
+		unopened = append(unopened, "meta.xml ("+unopenedReason(md.Err)+")")
 	case md.Damaged:
 		damaged = append(damaged, "meta.xml")
 	}
@@ -292,14 +302,19 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	set := style.Get()
 	defer set.Release()
 	if err := set.ReadStyles(pkg); err != nil {
-		if errors.Is(err, odpkg.ErrBudget) {
+		switch {
+		case errors.Is(err, odpkg.ErrBudget):
 			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("styles.xml is cut off there; the styles read before are used"))
-		} else {
+		case errors.Is(err, odpkg.ErrWork):
+			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "styles.xml is not read, so its styles are not used: "+errReason(err))
+		case unopenedReason(err) != "":
+			unopened = append(unopened, "styles.xml ("+unopenedReason(err)+")")
+		default:
 			damaged = append(damaged, "styles.xml")
 		}
 	}
-	if len(damaged) > 0 {
-		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, damagedMessage(damaged))
+	if len(damaged) > 0 || len(unopened) > 0 {
+		warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, damagedMessage(damaged, unopened))
 	}
 	if set.Truncated {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("the document defines more than %d styles; the rest are not used", style.MaxStyles))
@@ -320,6 +335,9 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	// over unread (one out of place: inside or after the root element, or
 	// after another) and what it read past that breaks a rule of XML,
 	// kept as written, in the document's one input.repaired warning.
+	if msg := legacyMessage(pkg); msg != "" {
+		repaired(doc, msg)
+	}
 	st := pkg.Cuts()
 	if st.Cuts() > 0 {
 		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, st.CutMessage())
@@ -359,8 +377,16 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		case "odg":
 			res.Parts[0].Kind = gofastcore.PartPage
 		}
-	} else if strings.TrimPrefix(format, "f") != byBody[res.Kind] {
-		return nil, fmt.Errorf("gofastodf: a %s file whose body is office:%s: %w", format, res.Kind, gofastcore.ErrMalformed)
+	} else if declared := strings.TrimPrefix(format, "f"); declared != byBody[res.Kind] {
+		// The media type and the body disagree: the body, which holds
+		// the content, is read, and the disagreement said.
+		f, ok := byBody[res.Kind]
+		if !ok {
+			return nil, fmt.Errorf("gofastodf: a %s file whose body is office:%s, which this version does not read: %w", format, res.Kind, gofastcore.ErrUnsupported)
+		}
+		format, mime = f, mimeOf[f]
+		sayOnce(doc, gofastcore.WarnInputAmbiguous, gofastcore.SeverityWarning,
+			fmt.Sprintf("the file's media type says %s (%s), but its body is office:%s; it is read as its body says (%s)", declared, clean.Label(pkg.MIME()), res.Kind, f))
 	}
 	if pkg.Flat() {
 		// A flat file names the kind of document it holds, which is that
@@ -393,6 +419,9 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	}
 	if reload {
 		warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(refs.Total(), refs.Detail()))
+	}
+	if msg := unreadPicturesMessage(res.UnreadPictures, res.UnreadPictureCount); msg != "" {
+		streamDamaged(doc, msg)
 	}
 
 	// The parts Options.Parts selects, kept in place rather than copied
@@ -454,6 +483,9 @@ func (e *Extractor) extractWhole(ctx context.Context, pkg *odpkg.Package, decode
 	}
 	doc.Source.Size = size
 	doc.Metadata.Encrypted = true
+	if msg := legacyMessage(pkg); msg != "" {
+		repaired(doc, msg) // the member that holds the package
+	}
 	return doc, nil
 }
 
@@ -514,23 +546,115 @@ func controlsMessage(n, meta, text int) string {
 }
 
 // damagedMessage says which streams could not be read to their end.
-func damagedMessage(names []string) string {
-	if len(names) == 1 {
-		return names[0] + " could not be read to its end; what was read before is used"
+func damagedMessage(names, unopened []string) string {
+	var msg []string
+	switch len(names) {
+	case 0:
+	case 1:
+		msg = append(msg, names[0]+" could not be read to its end; what was read before is used")
+	default:
+		msg = append(msg, strings.Join(names[:len(names)-1], ", ")+" and "+names[len(names)-1]+" could not be read to their end; what was read before each is used")
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " could not be read to their end; what was read before each is used"
+	switch len(unopened) {
+	case 0:
+	case 1:
+		msg = append(msg, unopened[0]+" could not be opened, and is not read")
+	default:
+		msg = append(msg, strings.Join(unopened[:len(unopened)-1], ", ")+" and "+unopened[len(unopened)-1]+" could not be opened, and are not read")
+	}
+	return strings.Join(msg, "; ")
+}
+
+// unopenedReason says why an encrypted stream could not be opened, for
+// err from opening it: the password given does not match its checksum,
+// or its encryption is one this version does not decrypt. It is "" for
+// any other error.
+func unopenedReason(err error) string {
+	switch {
+	case errors.Is(err, odpkg.ErrWrongPassword):
+		return "the password given does not match its checksum"
+	case errors.Is(err, odpkg.ErrCipher):
+		return "encrypted in a way this version does not decrypt: " + strings.TrimPrefix(errReason(err), "unsupported encryption: ")
+	}
+	return ""
+}
+
+// legacyMessage says how many encrypted members opened only as
+// LibreOffice opens files that older writers made wrongly, and how, or ""
+// if none did.
+func legacyMessage(pkg *odpkg.Package) string {
+	var ways []string
+	if n := pkg.LegacyMembers(odpkg.LegacySHA1); n > 0 {
+		ways = append(ways, fmt.Sprintf("%d with the start key and checksum taken with the SHA-1 of StarOffice and OpenOffice.org, which is wrong for data of some lengths (LibreOffice bug tdf#114939)", n))
+	}
+	if n := pkg.LegacyMembers(odpkg.LegacySHA256); n > 0 {
+		ways = append(ways, fmt.Sprintf("%d with a start key taken with SHA-256 where the manifest names SHA-1, as LibreOffice up to 3.6 wrote some files", n))
+	}
+	if n := pkg.LegacyMembers(odpkg.LegacyWindows1252); n > 0 {
+		ways = append(ways, fmt.Sprintf("%d with the password in Windows-1252 and the SHA-1 of StarOffice, as OpenOffice.org 1 made the key", n))
+	}
+	if len(ways) == 0 {
+		return ""
+	}
+	return "encrypted members that do not open as the manifest says were opened as LibreOffice opens them: " + strings.Join(ways, "; ")
+}
+
+// errReason is the message of a package error, for a warning.
+func errReason(err error) string {
+	return clean.Label(strings.TrimPrefix(err.Error(), "odpkg: "))
+}
+
+// unreadPicturesMessage says that the bytes of n pictures could not be
+// read, naming those in named with why, or "" for none.
+func unreadPicturesMessage(named []odt.UnreadPicture, n int) string {
+	if n == 0 {
+		return ""
+	}
+	list := make([]string, len(named))
+	for i, p := range named {
+		list[i] = p.Name + " (" + p.Why + ")"
+	}
+	if more := n - len(named); more > 0 {
+		list = append(list, fmt.Sprintf("%d more", more))
+	}
+	what := "the bytes of 1 picture"
+	if n > 1 {
+		what = fmt.Sprintf("the bytes of %d pictures", n)
+	}
+	return what + " could not be read, and are not given: " + strings.Join(list, ", ")
+}
+
+// streamDamaged says msg with input.stream_damaged at severity warning,
+// in the one warning of that code the document has, after the message of
+// one said before.
+func streamDamaged(doc *gofastcore.Document, msg string) {
+	sayOnce(doc, gofastcore.WarnInputStreamDamaged, gofastcore.SeverityWarning, msg)
+}
+
+// sayOnce says msg with code at severity sev, in the one warning of that
+// code the document has (core's rule: a shared code once per document),
+// after the message of one said before; that warning's severity is the
+// highest of what it says.
+func sayOnce(doc *gofastcore.Document, code string, sev gofastcore.Severity, msg string) {
+	for i := range doc.Warnings {
+		if w := &doc.Warnings[i]; w.Code == code {
+			w.Message += "; " + msg
+			w.Severity = max(w.Severity, sev)
+			return
+		}
+	}
+	doc.Warn(sev, code, msg)
 }
 
 // repaired says msg with input.repaired at severity warning, in the one
 // warning of that code the document has (core's rule: a shared code once
 // per document), after the message of one said before.
 func repaired(doc *gofastcore.Document, msg string) {
-	for i := range doc.Warnings {
-		if w := &doc.Warnings[i]; w.Code == gofastcore.WarnInputRepaired {
-			w.Message += "; " + msg
-			w.Severity = max(w.Severity, gofastcore.SeverityWarning)
-			return
-		}
-	}
-	doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, msg)
+	repairedAt(doc, gofastcore.SeverityWarning, msg)
+}
+
+// repairedAt is repaired at severity sev: the one warning's severity is
+// the highest of what it says.
+func repairedAt(doc *gofastcore.Document, sev gofastcore.Severity, msg string) {
+	sayOnce(doc, gofastcore.WarnInputRepaired, sev, msg)
 }
