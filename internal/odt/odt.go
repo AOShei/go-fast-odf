@@ -75,6 +75,12 @@ type Result struct {
 	// External counts the references to files or addresses outside the
 	// document by kind; Warnings has their input.external_reference.
 	External Refs
+	// UnreadPictures are the members of pictures whose bytes, asked for
+	// with Options.ImagesData, could not be read (damaged, missing, or
+	// not opened by the password), each once, the first 16;
+	// UnreadPictureCount counts them all.
+	UnreadPictures     []UnreadPicture
+	UnreadPictureCount int
 }
 
 var errStop = errors.New("odt: reading stopped")
@@ -166,6 +172,11 @@ type reader struct {
 	outline  counters
 	images   map[string]imageInfo
 	dataSent map[string]bool
+	// The members of pictures whose bytes could not be read: each once,
+	// the first maxUnreadPictures named.
+	unreadSeen  map[string]bool
+	unreadPics  int
+	unreadNamed []UnreadPicture
 
 	external    Refs
 	acts        Actives
@@ -298,6 +309,7 @@ func Read(ctx context.Context, pkg *odpkg.Package, set *style.Set, opts *gofastc
 	}
 	res.Active = r.acts
 	res.External = r.external
+	res.UnreadPictures, res.UnreadPictureCount = r.unreadNamed, r.unreadPics
 	if n := r.external.Total(); n > 0 {
 		res.Warnings = append(res.Warnings, gofastcore.Warning{Code: gofastcore.WarnInputExternalReference, Severity: gofastcore.SeverityWarning,
 			Message: gofastcore.ExternalReferenceMessage(n, r.external.Detail())})
@@ -711,7 +723,13 @@ func (r *reader) blockAt(c ctxt, dst *[]gofastcore.Block) {
 // place of its meta:user-defined element in meta.xml.
 func (r *reader) customProperties(props []meta.Property) {
 	for _, p := range props {
-		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.Value,
+		text := p.Value
+		if text == "" {
+			// No value: the name alone, as go-fast-ooxml gives such a
+			// property.
+			text = p.Name
+		}
+		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text,
 			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredCustomProperty, gofastcore.AttrName: p.Name},
 			Loc:   r.memberLoc("meta.xml", p.Offset, p.Offset+p.Length)}
 		if !r.budget.Take(len(p.Name)) || !r.emit(&r.userVars, b) {

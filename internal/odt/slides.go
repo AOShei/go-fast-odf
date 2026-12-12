@@ -343,11 +343,22 @@ func (r *reader) slide(n int) (gofastcore.Part, slideUse) {
 	}
 	r.page = outer
 	use.items = items
+	// The slide is named by its title: the whole text of the first title
+	// frame that has some, its paragraphs joined with a space, its white
+	// space collapsed, as go-fast-ooxml names a slide.
 	for _, it := range items {
+		if !it.title {
+			continue
+		}
+		var title []string
 		for _, b := range it.blocks {
-			if it.title && b.Kind == gofastcore.KindHeading && part.Name == "" {
-				part.Name = r.label(b.Text)
+			if b.Kind == gofastcore.KindHeading && b.Text != "" {
+				title = append(title, b.Text)
 			}
+		}
+		if len(title) > 0 {
+			part.Name = r.label(strings.Join(strings.Fields(strings.Join(title, " ")), " "))
+			break
 		}
 	}
 	part.Blocks = r.arrange(nil, items, use.w, use.h)

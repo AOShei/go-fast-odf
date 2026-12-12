@@ -118,9 +118,14 @@ func TestDrawingVariants(t *testing.T) {
 	if bare.Source.Format != "odg" || bare.Parts[0].Kind != gofastcore.PartPage {
 		t.Errorf("no body %s %v", bare.Source.Format, bare.Parts[0].Kind)
 	}
-	// A package that says it is a drawing and holds a presentation.
-	if err := extractErr(bodyDoc(t, drawMIME, "", `<office:presentation><draw:page/></office:presentation>`), nil); err == nil {
-		t.Error("a drawing holding a presentation was read")
+	// A package that says it is a drawing and holds a presentation is
+	// read as its body says, and the disagreement said (it was
+	// ErrMalformed).
+	odd := extract(t, bodyDoc(t, drawMIME, "", `<office:presentation><draw:page/></office:presentation>`), nil)
+	w := warningOf(odd, gofastcore.WarnInputAmbiguous)
+	if odd.Source.Format != "odp" || odd.Source.MIME != slideMIME || odd.Parts[0].Kind != gofastcore.PartSlide || w == nil ||
+		w.Message != "the file's media type says odg ("+drawMIME+"), but its body is office:presentation; it is read as its body says (odp)" {
+		t.Errorf("a drawing holding a presentation: %+v %v %+v", odd.Source, odd.Parts[0].Kind, odd.Warnings)
 	}
 }
 
