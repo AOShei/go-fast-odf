@@ -194,14 +194,14 @@ func TestTextOnPicture(t *testing.T) {
 paragraph Above
 image Logo
 paragraph ABC
-list_item1[•] SVG With Text
+list_item1 SVG With Text
 image{hidden}
 paragraph{hidden} Draft
 paragraph Below`)
 	check(t, extract(t, data, &gofastcore.Options{Images: gofastcore.ImagesNone}).Parts[0].Blocks, `
 paragraph Above
 paragraph ABC
-list_item1[•] SVG With Text
+list_item1 SVG With Text
 paragraph{hidden} Draft
 paragraph Below`)
 }
