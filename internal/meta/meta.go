@@ -23,6 +23,8 @@ type Result struct {
 	Damaged bool
 	// Budget says the decompression limit was reached while reading it.
 	Budget bool
+	// Err is why the stream could not be opened, or nil.
+	Err error
 	// What the bounds left out: values cut at MaxValueBytes, keywords
 	// and user-defined properties past MaxKeywords and MaxUserDefined,
 	// names (language, generator, authors, property names) cut at the
@@ -69,6 +71,7 @@ func Read(pkg *odpkg.Package) Result {
 	if err != nil {
 		res.Damaged = !errors.Is(err, odpkg.ErrEncrypted)
 		res.Budget = errors.Is(err, odpkg.ErrBudget)
+		res.Err = err
 		return res
 	}
 	defer c.Close()

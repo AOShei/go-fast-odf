@@ -111,7 +111,8 @@ type Package struct {
 	argonWork atomic.Int64    // Argon2 KiB-passes spent
 	shared    *Package        // whose totals key derivation is charged to, or nil
 	keyMu     sync.Mutex
-	keys      map[string][]byte // derived keys, by member
+	keys      map[string]memberKey    // the keys that opened members, by member
+	legacy    [numLegacy]atomic.Int64 // members opened only in a Legacy way, by way
 	cutMu     sync.Mutex
 	cuts      map[string]xmlscan.Stats // what the scanner's bounds cut, and what breaks a rule of XML, by stream (NoteCuts)
 }
