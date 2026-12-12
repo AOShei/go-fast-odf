@@ -1,7 +1,10 @@
 package odpkg
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-fast-docs/go-fast-odf/internal/argon2"
 	"github.com/go-fast-docs/go-fast-odf/internal/blowfish"
@@ -43,12 +46,25 @@ func (p *Package) argonKey(c *cipherSpec, start []byte) ([]byte, error) {
 	}
 	k, err := argon2.IDKeyContext(p.context(), start, c.salt, nil, nil, uint32(e.ArgonIterates), uint32(e.ArgonMemory), uint32(e.ArgonLanes), uint32(c.keySize))
 	if err != nil {
-		if p.context().Err() != nil {
-			return nil, err
+		if !errors.Is(err, argon2.ErrParams) {
+			return nil, err // the context's error
 		}
 		return nil, fmt.Errorf("%w: %v", ErrDamaged, err)
 	}
 	return k, nil
+}
+
+// stopped returns ctx's error, or context.DeadlineExceeded once ctx's
+// deadline has passed: ctx.Err() says so only once the deadline's timer
+// has run, which a busy machine can put off.
+func stopped(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if d, ok := ctx.Deadline(); ok && !time.Now().Before(d) {
+		return context.DeadlineExceeded
+	}
+	return nil
 }
 
 // blowfishCFB decrypts Blowfish in 64-bit CFB mode.

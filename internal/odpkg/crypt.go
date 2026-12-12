@@ -215,8 +215,10 @@ func pbkdf2SHA1(ctx context.Context, password, salt []byte, iter, keyLen int) ([
 		t := dk[len(dk)-size:]
 		u = append(u[:0], t...)
 		for n := 1; n < iter; n++ {
-			if n&0xfff == 0 && ctx.Err() != nil {
-				return nil, ctx.Err()
+			if n&0xfff == 0 {
+				if err := stopped(ctx); err != nil {
+					return nil, err
+				}
 			}
 			prf.Reset()
 			prf.Write(u)

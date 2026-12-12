@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math/bits"
+	"time"
 )
 
 const (
@@ -22,6 +23,35 @@ const (
 
 type block [blockLen]uint64
 
+// arena is the derivation's memory, allocated in chunks of chunkLen
+// blocks with a look at the context before each, so that a derivation
+// whose context is done stops before it has allocated all of it: one
+// allocation of the whole, up to 256 MiB that the runtime may have to
+// clear, could not be cut short. A chunk is checkEvery blocks, as many
+// as are made between two looks at the context.
+type arena [][]block
+
+const (
+	chunkShift = 10
+	chunkLen   = 1 << chunkShift
+)
+
+// at returns block i.
+func (B arena) at(i uint32) *block { return &B[i>>chunkShift][i&(chunkLen-1)] }
+
+// stopped returns ctx's error, or context.DeadlineExceeded once ctx's
+// deadline has passed: ctx.Err() says so only once the deadline's timer
+// has run, which a busy machine can put off.
+func stopped(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if d, ok := ctx.Deadline(); ok && !time.Now().Before(d) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
 // ErrParams: the parameters are outside what RFC 9106 allows.
 var ErrParams = errors.New("argon2: parameters out of range")
 
@@ -34,9 +64,10 @@ func IDKey(password, salt, secret, ad []byte, time, memory, lanes, keyLen uint32
 }
 
 // IDKeyContext is IDKey that stops, with the context's error, once ctx is
-// done. It looks at ctx every checkEvery blocks: a segment can be tens of
-// thousands of blocks, too long to wait for under a slow build such as
-// the race detector's.
+// done or its deadline has passed. It looks at ctx before allocating each
+// chunk of its memory and every checkEvery blocks it makes: a segment can
+// be tens of thousands of blocks, too long to wait for under a slow build
+// such as the race detector's.
 func IDKeyContext(ctx context.Context, password, salt, secret, ad []byte, time, memory, lanes, keyLen uint32) ([]byte, error) {
 	if time < 1 || lanes < 1 || lanes > maxLanes || keyLen < 4 || memory < minMemory*lanes {
 		return nil, ErrParams
@@ -45,7 +76,13 @@ func IDKeyContext(ctx context.Context, password, salt, secret, ad []byte, time, 
 	m := memory / (syncPts * lanes) * (syncPts * lanes)
 	q := m / lanes
 	seg := q / syncPts
-	B := make([]block, m)
+	B := make(arena, (m+chunkLen-1)/chunkLen)
+	for i := range B {
+		if err := stopped(ctx); err != nil {
+			return nil, err
+		}
+		B[i] = make([]block, min(chunkLen, int(m)-i*chunkLen))
+	}
 
 	var in [72]byte
 	copy(in[:64], h0)
@@ -54,8 +91,9 @@ func IDKeyContext(ctx context.Context, password, salt, secret, ad []byte, time, 
 		for j := uint32(0); j < 2; j++ {
 			binary.LittleEndian.PutUint32(in[64:], j)
 			buf := hashLong(in[:], 1024)
-			for k := range B[l*q+j] {
-				B[l*q+j][k] = binary.LittleEndian.Uint64(buf[8*k:])
+			b := B.at(l*q + j)
+			for k := range b {
+				b[k] = binary.LittleEndian.Uint64(buf[8*k:])
 			}
 		}
 	}
@@ -72,7 +110,7 @@ func IDKeyContext(ctx context.Context, password, salt, secret, ad []byte, time, 
 
 	var c block
 	for l := uint32(0); l < lanes; l++ {
-		last := &B[l*q+q-1]
+		last := B.at(l*q + q - 1)
 		for k := range c {
 			c[k] ^= last[k]
 		}
@@ -86,9 +124,9 @@ func IDKeyContext(ctx context.Context, password, salt, secret, ad []byte, time, 
 
 // checkEvery is how many blocks are made between looks at the context:
 // a look costs next to nothing beside a thousand compressions.
-const checkEvery = 1 << 10
+const checkEvery = chunkLen
 
-func segment(ctx context.Context, B []block, n, slice, lane, lanes, q, seg, m, time uint32) error {
+func segment(ctx context.Context, B arena, n, slice, lane, lanes, q, seg, m, time uint32) error {
 	var addr, in, zero block
 	independent := n == 0 && slice < syncPts/2
 	if independent {
@@ -106,7 +144,7 @@ func segment(ctx context.Context, B []block, n, slice, lane, lanes, q, seg, m, t
 	offset := lane*q + slice*seg + index
 	for ; index < seg; index, offset = index+1, offset+1 {
 		if index%checkEvery == 0 {
-			if err := ctx.Err(); err != nil {
+			if err := stopped(ctx); err != nil {
 				return err
 			}
 		}
@@ -123,10 +161,10 @@ func segment(ctx context.Context, B []block, n, slice, lane, lanes, q, seg, m, t
 			}
 			rand = addr[index%blockLen]
 		} else {
-			rand = B[prev][0]
+			rand = B.at(prev)[0]
 		}
 		ref := refIndex(rand, q, seg, lanes, n, slice, lane, index)
-		compress(&B[offset], &B[prev], &B[ref], n > 0)
+		compress(B.at(offset), B.at(prev), B.at(ref), n > 0)
 	}
 	return nil
 }
